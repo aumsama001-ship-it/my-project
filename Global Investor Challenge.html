@@ -1,0 +1,2624 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Investor: เกมจำลองการลงทุน (ฉบับนักเรียนไทย)</title>
+    
+    <!-- 1. โหลด Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. โหลด React และ ReactDOM -->
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://esm.sh/react@18.2.0",
+          "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+          "lucide-react": "https://esm.sh/lucide-react@0.263.1"
+        }
+      }
+    </script>
+    
+    <!-- 3. โหลด Babel เพื่อแปลง JSX ในเบราว์เซอร์ -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        /* Animation Classes */
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes popIn { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
+        
+        .animate-fadeIn { animation: fadeIn 0.5s ease-out; }
+        .animate-slideIn { animation: slideIn 0.5s ease-out; }
+        .animate-popIn { animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+    </style>
+</head>
+<body class="bg-slate-950 text-white">
+    <div id="root"></div>
+
+    <!-- Script หลักของเกม -->
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect } from 'react';
+        import ReactDOM from 'react-dom/client';
+        import { 
+            Briefcase, Zap, Users, User, Trophy, Plus, Minus, Newspaper, 
+            Building, HeartPulse, Factory, QrCode, Smartphone, Play, Loader2,
+            Shield, DollarSign, Globe, RefreshCcw, Lightbulb, X, Copy, BookOpen, Info,
+            Plane, Sprout, Hammer, Truck
+        } from 'lucide-react';
+
+        // Import Firebase จาก CDN
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js';
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc, deleteField } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
+        import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js';
+
+        // --- CONFIGURATION ---
+        // TODO: เอาค่า Config จาก Firebase Console มาใส่ตรงนี้
+        const firebaseConfig = {
+            apiKey: "AIzaSyDpvCG_f60Ovd04uo32uoGEK3FMibTPIbo",
+            authDomain: "global-investor-challeng-a5af2.firebaseapp.com",
+            projectId: "global-investor-challeng-a5af2",
+            storageBucket: "global-investor-challeng-a5af2.firebasestorage.app",
+            messagingSenderId: "417161352357",
+            appId: "1:417161352357:web:4120f437072a042644294c",
+            measurementId: "G-YWL453EE5H"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const APP_ID = 'investment_game_html_v1';
+
+        // --- Game Data ---
+        const ASSETS = [
+            // หมวดการออม (Savings)
+            { id: 'savings', category: 'savings', name: 'เงินฝากออมทรัพย์', type: 'Bank', risk: 'None', description: 'สภาพคล่องสูง ถอนได้ทันที', icon: <Briefcase className="w-4 h-4 text-blue-300" />, baseReturn: 0, volatility: 0, dividendYield: 0, interestRate: 0.5, taxRate: 0.15 },
+            { id: 'fixed_deposit', category: 'savings', name: 'ฝากประจำ 2 ปี', type: 'Bank', risk: 'None', description: 'ดอกเบี้ย 2.4% (หักภาษี)', icon: <Briefcase className="w-4 h-4 text-blue-500" />, baseReturn: 0, volatility: 0, dividendYield: 0, interestRate: 2.4, taxRate: 0.15 },
+            { id: 'lottery', category: 'savings', name: 'สลากออมสิน', type: 'Lottery', risk: 'None', description: 'ดอกเบี้ย 1.5% ฝาก 3 ปี', icon: <Trophy className="w-4 h-4 text-pink-500" />, baseReturn: 0, volatility: 0, dividendYield: 0, interestRate: 1.5, taxRate: 0 },
+            { id: 'gov_bond_primary', category: 'savings', name: 'พันธบัตร (ตลาดแรก)', type: 'Bond', risk: 'None', description: 'ถือจนครบกำหนด (3 ปี)', icon: <Shield className="w-4 h-4 text-green-500" />, baseReturn: 0, volatility: 0, dividendYield: 0, interestRate: 3.0, taxRate: 0.15 },
+            
+            // หมวดความเสี่ยงต่ำ (Low Risk)
+            { id: 'gov_bond', category: 'low_risk', name: 'พันธบัตร (ตลาดรอง)', type: 'Bond', risk: 'Low', description: 'ซื้อขายได้ ราคาผันผวน', icon: <Shield className="w-4 h-4 text-green-400" />, baseReturn: 3, volatility: 3, dividendYield: 0 },
+            { id: 'insurance', category: 'low_risk', name: 'หุ้นประกันภัย', type: 'Stock', risk: 'Low', description: 'มั่นคง รายได้จากการลงทุน', icon: <Shield className="w-4 h-4 text-indigo-500" />, baseReturn: 5, volatility: 6, dividendYield: 4.5 },
+
+            // หมวดความเสี่ยงปานกลาง (Medium Risk)
+            { id: 'ssf_rmf', category: 'medium_risk', name: 'กองทุน SSF/RMF', type: 'Fund', risk: 'Medium', description: 'เน้นออมยาว + ลดหย่อนภาษี', icon: <Building className="w-4 h-4 text-teal-400" />, baseReturn: 7, volatility: 10, dividendYield: 2.0 },
+            { id: 'reits', category: 'medium_risk', name: 'กองทุนอสังหาฯ (REITs)', type: 'RealEstate', risk: 'Medium', description: 'ปันผลจากค่าเช่า', icon: <Building className="w-4 h-4 text-indigo-400" />, baseReturn: 6, volatility: 8, dividendYield: 5.0 },
+            { id: 'gold', category: 'medium_risk', name: 'ทองคำแท่ง', type: 'Commodity', risk: 'Medium', description: 'ชนะเงินเฟ้อ', icon: <DollarSign className="w-4 h-4 text-yellow-400" />, baseReturn: 4, volatility: 10, dividendYield: 0 },
+            { id: 'consumer', category: 'medium_risk', name: 'หุ้นอุปโภคบริโภค', type: 'Stock', risk: 'Medium', description: 'กินต้องใช้ ตามเศรษฐกิจ', icon: <Users className="w-4 h-4 text-orange-400" />, baseReturn: 7, volatility: 10, dividendYield: 3.0 },
+            { id: 'bank', category: 'medium_risk', name: 'หุ้นธนาคาร', type: 'Stock', risk: 'Medium', description: 'กำไรดีเมื่อดอกเบี้ยขึ้น', icon: <Building className="w-4 h-4 text-blue-600" />, baseReturn: 8, volatility: 12, dividendYield: 4.0 },
+            { id: 'agriculture', category: 'medium_risk', name: 'หุ้นเกษตร/อาหาร', type: 'Stock', risk: 'Medium', description: 'สินค้าจำเป็น ต้านศก.ถดถอย', icon: <Sprout className="w-4 h-4 text-green-400" />, baseReturn: 7, volatility: 10, dividendYield: 3.5 },
+            { id: 'industry', category: 'medium_risk', name: 'หุ้นอุตสาหกรรม', type: 'Stock', risk: 'Medium', description: 'เติบโตตามเศรษฐกิจโลก', icon: <Hammer className="w-4 h-4 text-slate-400" />, baseReturn: 9, volatility: 14, dividendYield: 3.0 },
+            { id: 'healthcare', category: 'medium_risk', name: 'หุ้นโรงพยาบาล', type: 'Stock', risk: 'Medium', description: 'ทนทานทุกวิกฤต', icon: <HeartPulse className="w-4 h-4 text-pink-400" />, baseReturn: 6, volatility: 8, dividendYield: 2.0 },
+
+            // หมวดความเสี่ยงสูง (High Risk)
+            { id: 'tech', category: 'high_risk', name: 'หุ้นเทคโนโลยี', type: 'Stock', risk: 'High', description: 'เติบโตสูง ผันผวนตามดอกเบี้ย', icon: <Zap className="w-4 h-4 text-cyan-400" />, baseReturn: 12, volatility: 20, dividendYield: 1.0 },
+            { id: 'tourism', category: 'high_risk', name: 'หุ้นท่องเที่ยว', type: 'Stock', risk: 'High', description: 'อ่อนไหวต่อโรคระบาด/ค่าเงิน', icon: <Plane className="w-4 h-4 text-sky-400" />, baseReturn: 10, volatility: 18, dividendYield: 1.5 },
+            { id: 'energy', category: 'high_risk', name: 'หุ้นพลังงาน', type: 'Stock', risk: 'High', description: 'ตามราคาน้ำมันโลก', icon: <Factory className="w-4 h-4 text-slate-400" />, baseReturn: 9, volatility: 15, dividendYield: 3.0 },
+            { id: 'transport', category: 'high_risk', name: 'หุ้นขนส่ง', type: 'Stock', risk: 'High', description: 'ผันผวนตามราคาน้ำมัน', icon: <Truck className="w-4 h-4 text-amber-600" />, baseReturn: 9, volatility: 16, dividendYield: 2.0 },
+            { id: 'crypto', category: 'high_risk', name: 'สินทรัพย์ดิจิทัล', type: 'Crypto', risk: 'Extreme', description: 'ลุ้น To the Moon / Rug Pull', icon: <RefreshCcw className="w-4 h-4 text-purple-400" />, baseReturn: 20, volatility: 60, dividendYield: 0 },
+        ];
+
+        const PERSONAL_EVENTS = [
+            { id: 'medical', title: '🏥 เจ็บป่วยกะทันหัน', description: 'คุณต้องจ่ายค่ารักษาพยาบาลด่วนที่ไม่ได้คาดคิด', impact: -150000, type: 'negative' },
+            { id: 'accident', title: '🚗 อุบัติเหตุ/ซ่อมแซม', description: 'มีค่าใช้จ่ายด่วนในการซ่อมแซมทรัพย์สิน', impact: -80000, type: 'negative' },
+            { id: 'theft', title: '🦹 โดนโจรกรรม', description: 'ทรัพย์สินมีค่าถูกขโมยไปบางส่วน', impact: -50000, type: 'negative' },
+            { id: 'disaster', title: '🌪️ ภัยธรรมชาติ', description: 'บ้านพักอาศัยได้รับความเสียหายจากพายุ', impact: -200000, type: 'negative' },
+            { id: 'family', title: '🆘 ช่วยเหลือครอบครัว', description: 'ญาติพี่น้องเดือดร้อนเรื่องเงินด่วน', impact: -100000, type: 'negative' }
+        ];
+
+        const SCENARIOS = [
+            {
+                id: 'inflation_shock',
+                newsTitle: 'ข้าวของแพง! เงินเฟ้อพุ่ง',
+                inflation: 0.10,
+                newsContent: 'ราคาสินค้าในตลาดปรับตัวสูงขึ้นต่อเนื่อง กนง. (คณะกรรมการนโยบายการเงิน) เตรียมขึ้นดอกเบี้ยเพื่อสกัดเงินเฟ้อ',
+                hint: 'สภาวะดอกเบี้ยขาขึ้นมักส่งผลกระทบต่อต้นทุนทางการเงินของธุรกิจเทคโนโลยีและอสังหาริมทรัพย์ แต่เป็นผลดีต่อกลุ่มธนาคารและประกันภัย นักลงทุนควรพิจารณาสินทรัพย์ที่ได้รับประโยชน์จากดอกเบี้ยขาขึ้น',
+                eventTitle: 'กนง. ประกาศขึ้นดอกเบี้ย',
+                eventDescription: 'ดอกเบี้ยพุ่ง! หุ้นเทคโนโลยีร่วงหนัก แต่หุ้นธนาคารและประกันภัยพุ่งรับข่าว',
+                analysis: '📉 <b>ทำไมถึงเป็นแบบนี้?</b><br/>เมื่อธนาคารกลาง <b>"ขึ้นดอกเบี้ย"</b>:<br/>1. <b>หุ้นเทคโนโลยี</b> ร่วงหนัก เพราะต้นทุนการเงินสูงขึ้น<br/>2. <b>หุ้นธนาคาร & ประกัน</b> ได้ประโยชน์จากส่วนต่างดอกเบี้ยและผลตอบแทนการลงทุน<br/>3. <b>พันธบัตรเดิม</b> ราคาตก เพราะพันธบัตรใหม่ให้ดอกเบี้ยดีกว่า',
+                impact: { tech: -25, consumer: -5, bank: 15, insurance: 10, healthcare: -5, reits: -20, gov_bond: -8, gov_bond_primary: 0, gold: -5, energy: 5, crypto: -40, savings: 2, ssf_rmf: -5, fixed_deposit: 0, lottery: 0, tourism: -10, agriculture: 5, industry: -10, transport: -15 },
+            },
+            {
+                id: 'recession',
+                newsTitle: 'สัญญาณเศรษฐกิจถดถอยมาแล้ว',
+                inflation: 0.03,
+                newsContent: 'โรงงานเริ่มลดการผลิต คนเริ่มตกงาน การส่งออกชะลอตัว นักวิเคราะห์เตือนเศรษฐกิจไทยอาจโตต่ำกว่าเป้า',
+                hint: 'ในช่วงเศรษฐกิจชะลอตัว ความต้องการบริโภคและพลังงานมักลดลงอย่างมีนัยสำคัญ อย่างไรก็ตาม นโยบายการเงินที่ผ่อนคลายอาจส่งผลบวกต่อราคาตราสารหนี้และกลุ่มอุตสาหกรรมที่มีรายได้สม่ำเสมอแม้ในยามวิกฤต',
+                eventTitle: 'เข้าสู่ภาวะถดถอยเต็มตัว',
+                eventDescription: 'หุ้นกลุ่มธนาคารและสินค้าฟุ่มเฟือยร่วงหนัก แต่พันธบัตรพุ่งสวนตลาด',
+                analysis: '📉 <b>ทำไมถึงเป็นแบบนี้?</b><br/>เมื่อเกิด <b>"เศรษฐกิจถดถอย"</b>:<br/>1. <b>หุ้นธนาคาร</b> ร่วง เพราะหนี้เสีย (NPL) เพิ่มขึ้น<br/>2. <b>หุ้นอุปโภคบริโภค</b> ร่วง เพราะคนลดการใช้จ่าย<br/>3. <b>พันธบัตร</b> ราคาขึ้น เพราะเป็นสินทรัพย์ปลอดภัย',
+                impact: { tech: -20, consumer: -25, bank: -30, insurance: 5, healthcare: 5, reits: -5, gov_bond: 12, gov_bond_primary: 0, gold: 5, energy: -25, crypto: -25, savings: -1, ssf_rmf: -10, fixed_deposit: 0, lottery: 0, tourism: -30, agriculture: 5, industry: -20, transport: -20 },
+            },
+            {
+                id: 'qe_party',
+                newsTitle: 'รัฐบาลอัดฉีดเงินกระตุ้นเศรษฐกิจ',
+                inflation: 0.07,
+                newsContent: 'รัฐบาลประกาศแจกเงินดิจิทัลและลดดอกเบี้ยเพื่อกระตุ้นการบริโภค เงินสะพัดทั่วประเทศ',
+                hint: 'การเพิ่มสภาพคล่องเข้าสู่ระบบเศรษฐกิจมักกระตุ้นให้เกิดการแสวงหาผลตอบแทนในสินทรัพย์ที่มีความเสี่ยงสูง นักลงทุนควรวิเคราะห์โอกาสในการเติบโตของสินทรัพย์ประเภทต่างๆ ท่ามกลางปริมาณเงินหมุนเวียนที่เพิ่มขึ้น',
+                eventTitle: 'ตลาดกระทิงดุ (Bull Run)',
+                eventDescription: 'เงินทุนไหลเข้าเก็งกำไรในหุ้นเทคโนโลยีและสินทรัพย์ดิจิทัลอย่างบ้าคลั่ง',
+                analysis: '📈 <b>ทำไมถึงเป็นแบบนี้?</b><br/>เมื่อมีการ <b>"อัดฉีดเงิน"</b>:<br/>1. <b>สภาพคล่องล้นระบบ</b> เงินหาง่าย ดอกเบี้ยต่ำ<br/>2. เงินไหลเข้าเก็งกำไรใน <b>หุ้นเทคโนโลยี & Crypto</b> เพื่อหาผลตอบแทนที่สูงกว่า<br/>3. สินทรัพย์แทบทุกประเภทปรับตัวขึ้น',
+                impact: { tech: 35, consumer: 15, bank: 10, insurance: 5, healthcare: 5, reits: 15, gov_bond: 5, gov_bond_primary: 0, gold: 10, energy: 10, crypto: 50, savings: -2, ssf_rmf: 15, fixed_deposit: 0, lottery: 0, tourism: 20, agriculture: 10, industry: 15, transport: 15 },
+            },
+            {
+                id: 'speculative_bubble',
+                newsTitle: 'ฟองสบู่หุ้นปั่นแตก!',
+                inflation: 0.04,
+                newsContent: 'ก.ล.ต. เข้าตรวจสอบหุ้นร้อนแรงที่ราคาพุ่งเกินพื้นฐาน นักลงทุนรายย่อยเทขายหนีตาย',
+                hint: 'เมื่อราคาหลักทรัพย์ปรับตัวสูงขึ้นเกินกว่าปัจจัยพื้นฐาน ความเสี่ยงในการปรับฐานอย่างรุนแรงจะเพิ่มสูงขึ้น โดยเฉพาะในกลุ่มที่มีการเก็งกำไรสูง การปรับพอร์ตเข้าสู่กลุ่มที่มีความผันผวนต่ำอาจเป็นทางเลือกในการรักษาเงินต้น',
+                eventTitle: 'ตลาดหุ้นดิ่งเหว',
+                eventDescription: 'ความตื่นตระหนกปกคลุมตลาด หุ้นเทคโนโลยีและคริปโทถูกเทขายยับเยิน',
+                analysis: '💥 <b>ทำไมถึงเป็นแบบนี้?</b><br/>เมื่อ <b>"ฟองสบู่แตก"</b>:<br/>1. <b>หุ้นเทคโนโลยี & Crypto</b> ที่ราคาแพงเกินจริงถูกเทขายหนัก<br/>2. เงินทุนไหลเข้าสู่ <b>หุ้นโรงพยาบาล & ประกันภัย</b> ซึ่งมีความผันผวนต่ำ<br/>3. นักลงทุนลดความเสี่ยง (Risk Off)',
+                impact: { tech: -40, consumer: -10, bank: -15, insurance: 5, healthcare: 5, reits: 0, gov_bond: 5, gov_bond_primary: 0, gold: 5, energy: -5, crypto: -45, savings: 0, ssf_rmf: -10, fixed_deposit: 0, lottery: 0, tourism: -15, agriculture: 0, industry: -10, transport: -10 },
+            },
+            {
+                id: 'trade_war',
+                newsTitle: 'สงครามการค้าปะทุเดือด',
+                inflation: 0.05,
+                newsContent: 'มหาอำนาจประกาศกีดกันทางการค้า กระทบการส่งออกของไทยอย่างหนัก',
+                hint: 'ข้อพิพาททางการค้าระหว่างประเทศมักส่งผลกระทบต่อห่วงโซ่อุปทานและกลุ่มอุตสาหกรรมที่เน้นการส่งออก ในสภาวะความไม่แน่นอนเช่นนี้ สินทรัพย์ที่ได้รับการยอมรับในระดับสากลและมีความมั่นคงสูงมักได้รับความสนใจเป็นพิเศษ',
+                eventTitle: 'ยอดส่งออกไทยติดลบ',
+                eventDescription: 'ภาคการผลิตและเทคโนโลยีชะลอตัว ทองคำพุ่งรับข่าวความไม่แน่นอน',
+                analysis: '⚔️ <b>ทำไมถึงเป็นแบบนี้?</b><br/>เมื่อเกิด <b>"สงครามการค้า"</b>:<br/>1. <b>หุ้นเทคโนโลยี</b> ร่วงหนักเพราะขาดแคลนชิ้นส่วน<br/>2. <b>หุ้นอุปโภคบริโภค</b> ร่วงเพราะส่งออกไม่ได้<br/>3. <b>ทองคำ</b> พุ่งขึ้น ในฐานะสินทรัพย์ปลอดภัย (Safe Haven)',
+                impact: { tech: -25, consumer: -20, bank: -10, insurance: 0, healthcare: 0, reits: -5, gov_bond: 5, gov_bond_primary: 0, gold: 15, energy: -10, crypto: -10, savings: 0, ssf_rmf: -10, fixed_deposit: 0, lottery: 0, tourism: -10, agriculture: -15, industry: -30, transport: -20 },
+            },
+            {
+                id: 'energy_crisis',
+                newsTitle: 'วิกฤตพลังงานขาดแคลน',
+                inflation: 0.09,
+                newsContent: 'ราคาน้ำมันตลาดโลกพุ่งสูงขึ้น กระทบต้นทุนค่าขนส่งและค่าไฟในไทย',
+                hint: 'การพุ่งสูงขึ้นของราคาต้นทุนการผลิตอาจส่งผลบวกต่อกลุ่มธุรกิจต้นน้ำ แต่จะสร้างแรงกดดันต่ออัตรากำไรของภาคธุรกิจส่วนใหญ่และเร่งอัตราเงินเฟ้อ ซึ่งส่งผลกระทบต่อมูลค่าที่แท้จริงของตราสารหนี้',
+                eventTitle: 'ราคาน้ำมันพุ่งสูงสุด',
+                eventDescription: 'หุ้นกลุ่ม ปตท. และโรงกลั่นกำไรพุ่ง แต่ตลาดรวมซบเซาเพราะของแพง',
+                analysis: '🛢️ <b>ทำไมถึงเป็นแบบนี้?</b><br/>เมื่อเกิด <b>"วิกฤตพลังงาน"</b>:<br/>1. <b>หุ้นพลังงาน</b> ราคาพุ่งแรงตามราคาน้ำมัน<br/>2. <b>หุ้นทั่วไป</b> ร่วง เพราะต้นทุนการผลิตและการขนส่งสูงขึ้น<br/>3. <b>พันธบัตร</b> ร่วง เพราะเงินเฟ้อสูง',
+                impact: { tech: -15, consumer: -20, bank: -5, insurance: 0, healthcare: 0, reits: -10, gov_bond: -10, gov_bond_primary: 0, gold: 10, energy: 40, crypto: -5, savings: 0, ssf_rmf: -5, fixed_deposit: 0, lottery: 0, tourism: -15, agriculture: -10, industry: -20, transport: -30 },
+            },
+            {
+                id: 'pandemic',
+                newsTitle: 'โรคระบาดระลอกใหม่',
+                inflation: 0.06,
+                newsContent: 'พบผู้ติดเชื้อจำนวนมาก รัฐบาลอาจต้องประกาศล็อกดาวน์อีกครั้ง',
+                hint: 'มาตรการจำกัดกิจกรรมทางเศรษฐกิจส่งผลกระทบโดยตรงต่อภาคการท่องเที่ยวและการบริโภคในพื้นที่สาธารณะ แต่มักจะเพิ่มความสำคัญให้กับกลุ่มบริการด้านสุขภาพและเทคโนโลยีที่สนับสนุนการทำงานทางไกล',
+                eventTitle: 'ประกาศล็อกดาวน์ประเทศ',
+                eventDescription: 'กิจกรรมทางเศรษฐกิจหยุดชะงัก หุ้นท่องเที่ยวและห้างสรรพสินค้าร่วงหนัก หุ้นโรงพยาบาลพุ่ง',
+                analysis: '😷 <b>ทำไมถึงเป็นแบบนี้?</b><br/>เมื่อเกิด <b>"โรคระบาด & ล็อกดาวน์"</b>:<br/>1. <b>หุ้นโรงพยาบาล</b> พุ่งแรง จากความต้องการรักษา<br/>2. <b>หุ้นพลังงาน & REITs</b> ร่วงหนัก เพราะคนหยุดเดินทางและเดินห้าง<br/>3. <b>หุ้นเทคโนโลยี</b> อาจได้ประโยชน์จากการทำงานที่บ้าน (Work from Home)',
+                impact: { tech: 20, consumer: -25, bank: -20, insurance: -10, healthcare: 35, reits: -25, gov_bond: 10, gov_bond_primary: 0, gold: 10, energy: -30, crypto: -15, savings: 0, ssf_rmf: -5, fixed_deposit: 0, lottery: 0, tourism: -50, agriculture: 10, industry: -15, transport: -30 },
+            },
+            {
+                id: 'deflation',
+                newsTitle: 'คนไม่กล้าใช้เงิน! เงินฝืด',
+                inflation: -0.02,
+                newsContent: 'ราคาสินค้าลดลง คนชะลอการซื้อเพราะหวังว่าจะถูกลงอีก ธุรกิจเริ่มขาดทุน',
+                hint: 'สภาวะเงินฝืดทำให้อำนาจซื้อของเงินสดเพิ่มสูงขึ้น ในขณะที่ราคาสินค้าโภคภัณฑ์และผลประกอบการของบริษัทจดทะเบียนอาจได้รับแรงกดดัน นักลงทุนควรพิจารณาสินทรัพย์ที่ให้ผลตอบแทนคงที่และมีความมั่นคงสูง',
+                eventTitle: 'เศรษฐกิจซึมยาว',
+                eventDescription: 'ตลาดหุ้นซบเซา หุ้นธนาคารและสินค้าอุปโภคบริโภคกำไรหด',
+                analysis: '📉 <b>ทำไมถึงเป็นแบบนี้?</b><br/>เมื่อเกิด <b>"เงินฝืด"</b>:<br/>1. <b>เงินสด</b> มีอำนาจซื้อเพิ่มขึ้นโดยไม่ต้องทำอะไร<br/>2. <b>หุ้นธนาคาร & ค้าปลีก</b> ร่วงหนัก เพราะคนไม่กู้และไม่ซื้อของ<br/>3. <b>พันธบัตร</b> มักจะดีเพราะดอกเบี้ยในตลาดจะต่ำมาก',
+                impact: { tech: -20, consumer: -20, bank: -25, insurance: -10, healthcare: -5, reits: -15, gov_bond: 10, gov_bond_primary: 0, gold: -10, energy: -25, crypto: -30, savings: 1, ssf_rmf: -15, fixed_deposit: 0, lottery: 0, tourism: -15, agriculture: -10, industry: -15, transport: -15 },
+            },
+            {
+                id: 'digital_boom',
+                newsTitle: 'ยุคทองดิจิทัล (Digital Boom)',
+                inflation: 0.04,
+                newsContent: 'เทคโนโลยีใหม่ๆ เข้ามามีบทบาท บริษัท Tech ไทยและสินทรัพย์ดิจิทัลได้รับความสนใจสูง',
+                hint: 'การเปลี่ยนแปลงทางเทคโนโลยีอย่างรวดเร็วสร้างโอกาสในการเติบโตอย่างก้าวกระโดดให้กับกลุ่มธุรกิจนวัตกรรมและสินทรัพย์รูปแบบใหม่ นักลงทุนควรประเมินศักยภาพการแข่งขันควบคู่ไปกับความผันผวนที่อาจเกิดขึ้น',
+                eventTitle: 'หุ้นเทคโนโลยีไทยคึกคัก',
+                eventDescription: 'บริษัท Startup และ Tech ในตลาด mai เติบโตแบบก้าวกระโดด',
+                analysis: '🤖 <b>ทำไมถึงเป็นแบบนี้?</b><br/>เมื่อเกิดกระแส <b>"Digital Boom"</b>:<br/>1. <b>หุ้นเทคโนโลยี</b> พุ่งแรงจากความคาดหวังการเติบโต<br/>2. <b>Crypto</b> มักจะวิ่งตามกระแสเทคโนโลยี<br/>3. <b>หุ้นธนาคาร</b> ที่ปรับตัวทันเทคโนโลยีก็ได้ประโยชน์',
+                impact: { tech: 40, consumer: 5, bank: 10, insurance: 0, healthcare: 0, reits: 5, gov_bond: -5, gov_bond_primary: 0, gold: -5, energy: 5, crypto: 30, savings: 0, ssf_rmf: 10, fixed_deposit: 0, lottery: 0, tourism: 5, agriculture: 0, industry: 5, transport: 5 },
+            },
+            {
+                id: 'currency_crisis',
+                newsTitle: 'วิกฤตค่าเงิน! บาทอ่อนยวบ',
+                inflation: 0.12,
+                newsContent: 'เงินทุนต่างชาติไหลออก ค่าเงินบาทอ่อนค่าทำสถิติใหม่ ธนาคารกลางต้องขึ้นดอกเบี้ยสู้',
+                hint: 'ความผันผวนของค่าเงินและกระแสเงินทุนไหลออกมักกดดันราคาหลักทรัพย์และตราสารหนี้ในประเทศ การพิจารณาสินทรัพย์ที่สามารถรักษามูลค่าได้ในระดับสากลอาจช่วยลดความเสี่ยงจากการด้อยค่าของเงินตราท้องถิ่น',
+                eventTitle: 'ค่าเงินร่วงหนัก สินค้านำเข้าแพงระยับ',
+                eventDescription: 'นักลงทุนต่างชาติเทขายหุ้นธนาคารและหุ้นนำเข้า ทองคำราคาพุ่งสวนทาง',
+                analysis: '💸 <b>ทำไมถึงเป็นแบบนี้?</b><br/>เมื่อเกิด <b>"วิกฤตค่าเงิน"</b>:<br/>1. <b>ทองคำ</b> ราคาในประเทศพุ่งขึ้นทันทีเพื่อชดเชยค่าเงินที่อ่อนลง<br/>2. <b>หุ้นธนาคาร</b> ร่วงหนัก เพราะต่างชาติเทขายและกลัวหนี้ต่างประเทศ<br/>3. <b>หุ้นเทคโนโลยี</b> ร่วงเพราะต้นทุนนำเข้าอุปกรณ์สูงขึ้น',
+                impact: { tech: -25, consumer: -20, bank: -30, insurance: -10, healthcare: 5, reits: -20, gov_bond: -15, gov_bond_primary: 0, gold: 25, energy: 10, crypto: 10, savings: 0, ssf_rmf: -15, fixed_deposit: 0, lottery: 0, tourism: 30, agriculture: 15, industry: 10, transport: 5 },
+            },
+            {
+                id: 'normal_growth',
+                newsTitle: 'เศรษฐกิจเติบโตตามปกติ',
+                inflation: 0.02,
+                newsContent: 'GDP ขยายตัวตามเป้า การบริโภคและการลงทุนภาคเอกชนฟื้นตัวอย่างค่อยเป็นค่อยไป บรรยากาศการลงทุนสดใส',
+                hint: 'เมื่อเศรษฐกิจขยายตัวอย่างมีเสถียรภาพ สินทรัพย์ที่มีปัจจัยพื้นฐานแข็งแกร่งมักสร้างผลตอบแทนได้อย่างต่อเนื่องตามการเติบโตของกำไรธุรกิจ เหมาะสำหรับการวางแผนการลงทุนระยะยาว',
+                eventTitle: 'ประกาศตัวเลข GDP สดใส',
+                eventDescription: 'เศรษฐกิจไทยขยายตัวต่อเนื่อง นักลงทุนคลายกังวล ตลาดหุ้นปรับตัวขึ้นเล็กน้อยในทุกกลุ่ม',
+                analysis: '😊 <b>สถานการณ์ปกติ:</b><br/>เมื่อเศรษฐกิจ <b>"เติบโตปกติ"</b>:<br/>1. <b>หุ้นอุปโภคบริโภค & ธนาคาร</b> ปรับตัวขึ้นตามผลประกอบการ<br/>2. <b>ความเสี่ยงต่ำ</b> เหมาะแก่การถือครองสินทรัพย์ระยะยาว',
+                impact: { tech: 10, consumer: 8, bank: 8, insurance: 6, healthcare: 4, reits: 5, gov_bond: 2, gov_bond_primary: 0, gold: 2, energy: 5, crypto: 8, savings: 0, ssf_rmf: 7, fixed_deposit: 0, lottery: 0, tourism: 10, agriculture: 5, industry: 8, transport: 8 },
+            },
+            {
+                id: 'stable_stagnation',
+                newsTitle: 'เศรษฐกิจทรงตัว (Stable)',
+                inflation: 0.01,
+                newsContent: 'การค้าขายทรงตัว ไม่หวือหวา ราคาสินค้าไม่เปลี่ยนแปลงมากนัก ตลาดหุ้นแกว่งตัวในกรอบแคบ',
+                hint: 'ในสภาวะที่ตลาดขาดปัจจัยกระตุ้นใหม่ๆ สินทรัพย์ที่เน้นการจ่ายกระแสเงินสดสม่ำเสมอและมีความผันผวนต่ำมักเป็นทางเลือกที่น่าสนใจเพื่อสร้างผลตอบแทนที่คงที่',
+                eventTitle: 'ตลาดนิ่งสงบ ไร้ปัจจัยใหม่',
+                eventDescription: 'บรรยากาศการลงทุนเงียบเหงา แต่หุ้นปันผลและกองทุนอสังหาฯ ยังจ่ายผลตอบแทนได้ดี',
+                analysis: '😐 <b>สถานการณ์ทรงตัว:</b><br/>เมื่อเศรษฐกิจ <b>"นิ่งๆ"</b>:<br/>1. <b>หุ้นปันผล (ประกัน/REITs)</b> น่าสนใจเพราะให้ผลตอบแทนชนะเงินฝาก<br/>2. <b>หุ้นเทคโนโลยี</b> อาจไม่ขยับมากนัก',
+                impact: { tech: -2, consumer: 2, bank: 2, insurance: 5, healthcare: 3, reits: 6, gov_bond: 3, gov_bond_primary: 0, gold: 1, energy: 0, crypto: -5, savings: 0, ssf_rmf: 3, fixed_deposit: 0, lottery: 0, tourism: 2, agriculture: 2, industry: 0, transport: 1 },
+            },
+            {
+                id: 'mild_inflation',
+                newsTitle: 'เงินเฟ้ออ่อนๆ (Healthy Inflation)',
+                inflation: 0.025,
+                newsContent: 'ราคาสินค้าขยับขึ้นเล็กน้อยตามกำลังซื้อ ผู้ประกอบการยิ้มได้ ยอดขายเริ่มขยับตัว',
+                hint: 'อัตราเงินเฟ้อในระดับที่เหมาะสมสะท้อนถึงกำลังซื้อที่เข้มแข็ง ซึ่งมักส่งผลดีต่อผลประกอบการของกลุ่มอุปโภคบริโภคและภาคธุรกิจโดยรวมจากการหมุนเวียนของกิจกรรมทางเศรษฐกิจ',
+                eventTitle: 'ความเชื่อมั่นผู้บริโภคฟื้นตัว',
+                eventDescription: 'คนกล้าจับจ่ายใช้สอยมากขึ้น หุ้นกลุ่มสินค้าอุปโภคบริโภคคึกคัก',
+                analysis: '🙂 <b>เงินเฟ้ออ่อนๆ:</b><br/>คือสัญญาณของ <b>"เศรษฐกิจสุขภาพดี"</b>:<br/>1. กระตุ้นให้คน <b>ใช้จ่ายและลงทุน</b> แทนที่จะเก็บเงินสด<br/>2. <b>หุ้นเกือบทุกกลุ่ม</b> มักจะปรับตัวขึ้นได้ดี',
+                impact: { tech: 8, consumer: 10, bank: 8, insurance: 5, healthcare: 2, reits: 4, gov_bond: -1, gov_bond_primary: 0, gold: 3, energy: 4, crypto: 5, savings: 0, ssf_rmf: 6, fixed_deposit: 0, lottery: 0, tourism: 8, agriculture: 6, industry: 7, transport: 7 },
+            }
+        ];
+
+        const FINANCIAL_TIPS = [
+            "💡 รู้หรือไม่? 'ดอกเบี้ยทบต้น' คือสิ่งมหัศจรรย์อันดับ 8 ของโลก ยิ่งออมเร็วยิ่งรวยเร็ว",
+            "💡 เคล็ดลับ: 'ออมก่อนใช้' คือหัวใจสำคัญของการสร้างความมั่งคั่ง หักเงินออมทันทีที่มีรายได้เข้ามา",
+            "💡 การกระจายความเสี่ยง: 'อย่าใส่ไข่ทั้งหมดไว้ในตะกร้าใบเดียว' ลงทุนในสินทรัพย์หลากหลายเพื่อลดโอกาสขาดทุน",
+            "💡 กฎ 72: อยากรู้ว่าเงินจะโตเป็น 2 เท่าในกี่ปี? เอา 72 หารด้วยอัตราผลตอบแทน (เช่น ได้กำไร 8% -> 72/8 = 9 ปี)",
+            "💡 เงินเฟ้อคือศัตรูเงียบ: ถ้าฝากเงินไว้เฉยๆ มูลค่าจะลดลงทุกปี ต้องลงทุนให้ชนะเงินเฟ้อ",
+            "💡 สภาพคล่อง (Liquidity): คือความง่ายในการเปลี่ยนสินทรัพย์เป็นเงินสด เงินฝากสภาพคล่องสูง ที่ดินสภาพคล่องต่ำ",
+            "💡 DCA (Dollar Cost Averaging): การลงทุนสม่ำเสมอด้วยเงินเท่ากันทุกเดือน ช่วยลดความผันผวนของต้นทุนได้ดี",
+            "💡 หนี้ดี vs หนี้เลว: หนี้ดีคือกู้มาลงทุนสร้างรายได้ (เช่น กู้ซื้อบ้านปล่อยเช่า) หนี้เลวคือกู้มาบริโภค (เช่น รูดบัตรเที่ยว)",
+            "💡 High Risk, High Return: การลงทุนที่ให้ผลตอบแทนสูง มักมาพร้อมความเสี่ยงที่สูงตามไปด้วย",
+            "💡 เงินสำรองฉุกเฉิน: ควรมีเงินสดสำรองไว้อย่างน้อย 3-6 เท่าของค่าใช้จ่ายรายเดือน เผื่อตกงานหรือเจ็บป่วย"
+        ];
+
+        // --- Utilities ---
+        const formatMoney = (amount) => 
+            new Intl.NumberFormat('th-TH', { style: 'currency', currency: 'THB', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+
+        // ฟังก์ชันสุ่มเหตุการณ์แบบถ่วงน้ำหนัก (Weighted Random) ตามความต่อเนื่องของเศรษฐกิจ
+        const getWeightedScenarioIndex = (currentIndex) => {
+            if (currentIndex === undefined || currentIndex === null || currentIndex === -1) {
+                return Math.floor(Math.random() * SCENARIOS.length);
+            }
+
+            const currentId = SCENARIOS[currentIndex].id;
+            
+            // กำหนดน้ำหนักความน่าจะเป็นของเหตุการณ์ถัดไป (ค่ามาก = มีโอกาสเกิดสูง)
+            // Base weight สำหรับเหตุการณ์ทั่วไปคือ 1
+            const transitions = {
+                inflation_shock: { recession: 6, deflation: 3, currency_crisis: 3, mild_inflation: 5 },
+                recession: { qe_party: 6, deflation: 4, trade_war: 2, stable_stagnation: 6 },
+                qe_party: { inflation_shock: 5, speculative_bubble: 6, digital_boom: 4, normal_growth: 8 },
+                speculative_bubble: { recession: 6, deflation: 3, currency_crisis: 2, stable_stagnation: 5 },
+                trade_war: { recession: 6, currency_crisis: 5, energy_crisis: 3, stable_stagnation: 4 },
+                energy_crisis: { inflation_shock: 7, recession: 4, trade_war: 2, mild_inflation: 4 },
+                pandemic: { recession: 6, qe_party: 6, digital_boom: 3, stable_stagnation: 3 },
+                deflation: { qe_party: 8, recession: 3, stable_stagnation: 5 },
+                digital_boom: { speculative_bubble: 6, energy_crisis: 4, qe_party: 3, normal_growth: 6 },
+                currency_crisis: { inflation_shock: 6, recession: 5, trade_war: 2, mild_inflation: 3 },
+                normal_growth: { mild_inflation: 6, digital_boom: 4, stable_stagnation: 4, inflation_shock: 2 },
+                stable_stagnation: { normal_growth: 6, recession: 4, deflation: 3, mild_inflation: 4 },
+                mild_inflation: { normal_growth: 6, inflation_shock: 4, energy_crisis: 2, digital_boom: 4 }
+            };
+
+            const weights = SCENARIOS.map(s => {
+                const transitionWeights = transitions[currentId] || {};
+                return transitionWeights[s.id] || 1; // ค่า Default คือ 1 (โอกาสเท่ากันถ้าไม่มีความสัมพันธ์พิเศษ)
+            });
+
+            const totalWeight = weights.reduce((a, b) => a + b, 0);
+            let random = Math.random() * totalWeight;
+            
+            for (let i = 0; i < weights.length; i++) {
+                random -= weights[i];
+                if (random < 0) return i;
+            }
+            return weights.length - 1;
+        };
+
+        const TRADING_FEE_RATE = 0.001; // 0.1% Trading Fee
+        const INCOME_TAX_RATE = 0.10; // 10% Income Tax on Profit
+        const INSURANCE_RATE = 0.03; // 3% of Portfolio Value
+        const ANNUAL_SALARY = 60000; // Annual Salary added to portfolio
+        const LOTTERY_PRIZE = 100000; // Lottery Prize Amount
+
+        const FINANCIAL_GOALS = [
+            { id: 'starter', name: 'เริ่มต้นลงทุน', target: 1200000, description: 'เป้าหมายแรก (1.2 ล้าน)' },
+            { id: 'car', name: 'ซื้อรถในฝัน', target: 2000000, description: 'เป้าหมายระยะกลาง (2 ล้าน)' },
+            { id: 'house', name: 'บ้านในฝัน', target: 5000000, description: 'เป้าหมายใหญ่ (5 ล้าน)' },
+            { id: 'freedom', name: 'อิสรภาพทางการเงิน', target: 10000000, description: 'เกษียณเร็ว (10 ล้าน)' },
+            { id: 'wealthy', name: 'มหาเศรษฐี', target: 20000000, description: 'ความมั่งคั่งสูงสุด (20 ล้าน)' }
+        ];
+
+        const ASSET_COLORS = {
+            tech: '#22d3ee', // cyan-400
+            consumer: '#fb923c', // orange-400
+            bank: '#2563eb', // blue-600
+            insurance: '#6366f1', // indigo-500
+            healthcare: '#ec4899', // pink-500
+            agriculture: '#84cc16', // lime-500
+            industry: '#94a3b8', // slate-400
+            reits: '#6366f1', // indigo-500
+            gov_bond: '#22c55e', // green-500
+            gov_bond_primary: '#10b981', // emerald-500
+            gold: '#eab308', // yellow-500
+            energy: '#64748b', // slate-500
+            tourism: '#0ea5e9', // sky-500
+            transport: '#d97706', // amber-600
+            crypto: '#a855f7', // purple-500
+            savings: '#60a5fa', // blue-400
+            ssf_rmf: '#2dd4bf', // teal-400
+            fixed_deposit: '#3b82f6', // blue-600
+            lottery: '#ec4899', // pink-500
+        };
+
+        const ASSET_CATEGORIES = {
+            savings: { label: 'การออม (ไร้ความเสี่ยง)', color: 'text-emerald-400', bg: 'bg-emerald-900/20', border: 'border-emerald-500/30' },
+            low_risk: { label: 'ความเสี่ยงต่ำ', color: 'text-blue-400', bg: 'bg-blue-900/20', border: 'border-blue-500/30' },
+            medium_risk: { label: 'ความเสี่ยงปานกลาง', color: 'text-yellow-400', bg: 'bg-yellow-900/20', border: 'border-yellow-500/30' },
+            high_risk: { label: 'ความเสี่ยงสูง', color: 'text-rose-400', bg: 'bg-rose-900/20', border: 'border-rose-500/30' }
+        };
+
+        const getInsurancePremium = (val) => Math.floor((val || 0) * INSURANCE_RATE);
+
+        const SimplePieChart = ({ data }) => {
+            if (!data || data.length === 0) return <div className="text-slate-500">ไม่ได้ลงทุนในสินทรัพย์ใดๆ (ถือเงินสด 100%)</div>;
+
+            const total = data.reduce((sum, item) => sum + item.value, 0);
+            let currentAngle = 0;
+            
+            const gradientParts = data.map(item => {
+                const percentage = (item.value / total) * 100;
+                const start = currentAngle;
+                currentAngle += percentage;
+                return `${item.color} ${start}% ${currentAngle}%`;
+            });
+
+            const gradient = `conic-gradient(${gradientParts.join(', ')})`;
+
+            return (
+                <div className="flex flex-col items-center animate-fadeIn">
+                    <div 
+                        className="w-48 h-48 rounded-full shadow-xl border-4 border-slate-700 mb-6 relative"
+                        style={{ background: gradient }}
+                    >
+                        <div className="absolute inset-0 flex items-center justify-center">
+                            <div className="w-32 h-32 bg-slate-900 rounded-full flex items-center justify-center flex-col shadow-inner">
+                                <div className="text-[10px] text-slate-400 uppercase tracking-wider">Invested</div>
+                                <div className="font-bold text-slate-200 text-sm">{formatMoney(total)}</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm bg-slate-800/50 p-4 rounded-xl border border-slate-700/50">
+                        {data.map(item => (
+                            <div key={item.name} className="flex items-center gap-2 justify-between w-full">
+                                <div className="flex items-center gap-2">
+                                    <div className="w-3 h-3 rounded-full shadow-sm" style={{ backgroundColor: item.color }}></div>
+                                    <div className="text-slate-300 truncate max-w-[80px]">{item.name}</div>
+                                </div>
+                                <div className="font-mono text-slate-400">{(item.value/total*100).toFixed(2)}%</div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        const NetWorthLineChart = ({ history, startingCash = 1000000 }) => {
+            const data = [startingCash, ...history.map(h => h.totalValue)];
+            const inflationData = [startingCash];
+            let currentInflationBase = startingCash;
+            history.forEach(h => {
+                currentInflationBase = currentInflationBase * (1 + (h.inflation || 0.03));
+                inflationData.push(currentInflationBase);
+            });
+
+            const totalInflationPct = ((inflationData[inflationData.length - 1] - startingCash) / startingCash) * 100;
+
+            const max = Math.max(...data, ...inflationData) * 1.1;
+            const min = Math.min(...data, ...inflationData) * 0.9;
+            const range = Math.max(max - min, 1);
+            
+            // Dimensions
+            const width = 800; // Internal SVG width
+            const height = 300; // Internal SVG height
+            const paddingX = 60;
+            const paddingY = 40;
+            const chartWidth = width - (paddingX * 2);
+            const chartHeight = height - (paddingY * 2);
+
+            const getX = (i) => paddingX + (i / (data.length - 1)) * chartWidth;
+            const getY = (val) => paddingY + chartHeight - ((val - min) / range) * chartHeight;
+
+            const points = data.map((val, i) => `${getX(i)},${getY(val)}`).join(' ');
+            const inflationPoints = inflationData.map((val, i) => `${getX(i)},${getY(val)}`).join(' ');
+
+            return (
+                <div className="bg-slate-900/50 p-4 rounded-2xl border border-slate-700 mb-8 animate-fadeIn overflow-x-auto">
+                    <div className="flex justify-between items-center mb-4 sticky left-0">
+                        <div>
+                            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">แนวโน้มมูลค่าพอร์ตสุทธิ</h3>
+                            <div className="text-[10px] text-slate-400 mt-1">เงินเฟ้อสะสมรวม: <span className="text-slate-300">{totalInflationPct.toFixed(2)}%</span></div>
+                        </div>
+                        <div className="flex gap-4 text-[10px]">
+                            <div className="flex items-center gap-1"><div className="w-2 h-0.5 bg-indigo-500"></div> พอร์ตของคุณ</div>
+                            <div className="flex items-center gap-1"><div className="w-2 h-0.5 border-t border-dashed border-slate-400"></div> เงินเฟ้อสะสม</div>
+                        </div>
+                    </div>
+                    <div className="min-w-[600px]">
+                        <svg viewBox={`0 0 ${width} ${height + 80}`} className="w-full h-auto overflow-visible">
+                            {/* Grid Lines */}
+                            <line x1={paddingX} y1={paddingY + chartHeight} x2={width - paddingX} y2={paddingY + chartHeight} stroke="#1e293b" strokeWidth="2" />
+                            
+                            {/* Inflation Line */}
+                            <polyline fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="6,4" points={inflationPoints} />
+                            
+                            {/* Portfolio Line */}
+                            <polyline fill="none" stroke="#6366f1" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" points={points} className="drop-shadow-[0_0_8px_rgba(99,102,241,0.4)]" />
+                            
+                            {/* Data Points & Labels */}
+                            {data.map((val, i) => {
+                                const x = getX(i);
+                                const y = getY(val);
+                                const isStart = i === 0;
+                                const roundData = isStart ? null : history[i-1];
+                                const prevVal = i === 0 ? startingCash : data[i-1];
+                                const profitPct = ((val - prevVal) / prevVal) * 100;
+                                const inflationPct = isStart ? 0 : (roundData.inflation * 100);
+
+                                return (
+                                    <g key={i}>
+                                        {/* Point */}
+                                        <circle cx={x} cy={y} r="6" fill="#818cf8" stroke="#1e1b4b" strokeWidth="2" />
+                                        
+                                        {/* Value Label (Above Point) */}
+                                        <text x={x} y={y - 15} fontSize="12" fill="#c7d2fe" textAnchor="middle" fontWeight="bold" style={{textShadow: '0px 2px 4px rgba(0,0,0,0.5)'}}>
+                                            {formatMoney(val).split('.')[0]}
+                                        </text>
+
+                                        {/* Year Label (X Axis) */}
+                                        <text x={x} y={paddingY + chartHeight + 25} fontSize="14" fill="#94a3b8" textAnchor="middle" fontWeight="bold">
+                                            {isStart ? 'เริ่มเกม' : `ปีที่ ${i}`}
+                                        </text>
+
+                                        {/* Stats (Below Year Label) */}
+                                        {!isStart && (
+                                            <g>
+                                                <text x={x} y={paddingY + chartHeight + 45} fontSize="12" fill={profitPct >= 0 ? "#4ade80" : "#f87171"} textAnchor="middle" fontWeight="bold">
+                                                    {profitPct >= 0 ? '▲' : '▼'} {Math.abs(profitPct).toFixed(1)}%
+                                                </text>
+                                                <text x={x} y={paddingY + chartHeight + 62} fontSize="11" fill="#64748b" textAnchor="middle">
+                                                    เงินเฟ้อ: {inflationPct.toFixed(1)}%
+                                                </text>
+                                            </g>
+                                        )}
+                                        
+                                        {/* Personal Event Marker */}
+                                        {roundData && roundData.personalEvent && (
+                                            <g transform={`translate(${x}, ${y - 40})`}>
+                                                <text fontSize="16" textAnchor="middle" className="animate-bounce">
+                                                    {roundData.personalEvent.type === 'positive' ? '🎁' : '⚠️'}
+                                                </text>
+                                            </g>
+                                        )}
+                                    </g>
+                                );
+                            })}
+                        </svg>
+                    </div>
+                </div>
+            );
+        };
+
+        const WealthCompositionChart = ({ history, startingCash = 1000000 }) => {
+            let cumulativeSalary = 0;
+            const data = history.map(h => {
+                const principal = startingCash;
+                cumulativeSalary += (h.salary || 0);
+                const added = cumulativeSalary;
+                const total = h.totalValue;
+                const profit = total - principal - added;
+                return { round: h.round, principal, added, profit, total };
+            });
+            
+            const maxVal = Math.max(...data.map(d => Math.max(d.total, d.principal + d.added))) * 1.1;
+            const height = 150;
+            const width = 300;
+            const barWidth = (width / data.length) * 0.6;
+            
+            return (
+                <div className="bg-slate-900/50 p-6 rounded-2xl border border-slate-700 mb-8 animate-fadeIn">
+                    <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-4 text-center">องค์ประกอบความมั่งคั่ง</h3>
+                    <div className="flex justify-center gap-4 mb-4 text-[10px]">
+                        <div className="flex items-center gap-1"><div className="w-3 h-3 bg-slate-600"></div> เงินต้น</div>
+                        <div className="flex items-center gap-1"><div className="w-3 h-3 bg-purple-500"></div> เงินเติม</div>
+                        <div className="flex items-center gap-1"><div className="w-3 h-3 bg-green-500"></div> กำไรสะสม</div>
+                    </div>
+                    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-40 overflow-visible">
+                        {data.map((d, i) => {
+                            const x = (i * (width / data.length)) + (width / data.length - barWidth) / 2;
+                            const hPrincipal = (d.principal / maxVal) * height;
+                            const hAdded = (d.added / maxVal) * height;
+                            const hProfit = d.profit > 0 ? (d.profit / maxVal) * height : 0;
+                            
+                            const yPrincipal = height - hPrincipal;
+                            const yAdded = yPrincipal - hAdded;
+                            const yProfit = yAdded - hProfit;
+                            
+                            return (
+                                <g key={i}>
+                                    <rect x={x} y={yPrincipal} width={barWidth} height={hPrincipal} fill="#475569" />
+                                    <rect x={x} y={yAdded} width={barWidth} height={hAdded} fill="#a855f7" />
+                                    {d.profit > 0 && <rect x={x} y={yProfit} width={barWidth} height={hProfit} fill="#22c55e" />}
+                                    <text x={x + barWidth/2} y={height + 15} fontSize="10" fill="#94a3b8" textAnchor="middle">ปี {d.round}</text>
+                                </g>
+                            );
+                        })}
+                    </svg>
+                </div>
+            );
+        };
+
+        const LeaderboardChart = ({ players }) => {
+            const sortedPlayers = [...players].sort((a, b) => (b.totalValue || 0) - (a.totalValue || 0));
+            const maxVal = Math.max(...sortedPlayers.map(p => p.totalValue || 0), 100000);
+
+            return (
+                <div className="w-full bg-slate-800 p-6 rounded-xl border border-slate-700 mb-8 animate-fadeIn">
+                    <h3 className="text-xl font-bold mb-6 flex items-center gap-2">
+                        <Trophy className="w-5 h-5 text-yellow-400" /> อันดับนักลงทุน (Real-time)
+                    </h3>
+                    <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
+                        {sortedPlayers.map((p, idx) => (
+                            <div key={p.id}>
+                                <div className="flex justify-between text-sm mb-1">
+                                    <div className="flex items-center gap-2">
+                                        <span className={`w-5 h-5 flex items-center justify-center rounded-full text-xs font-bold ${idx < 3 ? 'bg-yellow-400 text-black' : 'bg-slate-600'}`}>
+                                            {idx + 1}
+                                        </span>
+                                        <span className="font-bold">{p.name}</span>
+                                    </div>
+                                    <div className="font-mono text-green-400">{formatMoney(p.totalValue)}</div>
+                                </div>
+                                <div className="h-3 bg-slate-700 rounded-full overflow-hidden">
+                                    <div 
+                                        className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-1000"
+                                        style={{ width: `${(p.totalValue / maxVal) * 100}%` }}
+                                    />
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        const ResultBreakdown = ({ portfolio, marketResults }) => {
+            if (!portfolio || Object.keys(portfolio).length === 0) return <div className="text-center text-slate-500 text-sm my-4">ไม่ได้ลงทุนในสินทรัพย์ใดๆ (ถือเงินสด 100%)</div>;
+
+            return (
+                <div className="bg-slate-900/50 rounded-xl border border-slate-700 overflow-hidden mb-4 text-sm">
+                    <div className="bg-slate-800/80 p-3 border-b border-slate-700 flex justify-between text-xs font-bold text-slate-400 uppercase">
+                        <div>รายการลงทุน</div>
+                        <div className="text-right">กำไร/ขาดทุน</div>
+                    </div>
+                    {Object.entries(portfolio).map(([assetId, amount]) => {
+                        if (amount <= 0) return null;
+                        const asset = ASSETS.find(a => a.id === assetId);
+                        const pct = marketResults[assetId] || 0;
+                        const profit = amount * (pct / 100);
+                        
+                        let dividend = 0;
+                        if (asset.interestRate !== undefined) {
+                            const grossInterest = amount * (asset.interestRate / 100);
+                            const tax = grossInterest * (asset.taxRate || 0);
+                            dividend = grossInterest - tax;
+                        } else {
+                            dividend = amount * ((asset?.dividendYield || 0) / 100);
+                        }
+
+                        return (
+                            <div key={assetId} className="p-3 border-b border-slate-700/50 flex justify-between items-center last:border-0">
+                                <div className="flex items-center gap-3">
+                                    <div className="p-2 bg-slate-800 rounded-lg text-slate-300">{asset?.icon}</div>
+                                    <div>
+                                        <div className="font-bold text-slate-200">{asset?.name}</div>
+                                        <div className="text-xs text-slate-500">ลงทุน: {formatMoney(amount)}</div>
+                                    </div>
+                                </div>
+                                <div className="text-right">
+                                    <div className={`font-bold ${pct >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                                        {pct >= 0 ? '+' : ''}{pct.toFixed(2)}%
+                                    </div>
+                                    <div className={`text-[10px] ${profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                        {profit >= 0 ? 'กำไร' : 'ขาดทุน'}: {profit >= 0 ? '+' : ''}{formatMoney(profit)}
+                                    </div>
+                                    {dividend > 0 && (
+                                        <div className="text-[10px] text-indigo-400">
+                                            {asset.interestRate !== undefined ? 'ดอกเบี้ย' : 'ปันผล'}: +{formatMoney(dividend)}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            );
+        };
+
+        const generateRoomCode = () => Math.floor(1000 + Math.random() * 9000).toString();
+
+        const MarketTicker = () => {
+            return (
+                <div className="fixed top-0 left-0 right-0 bg-slate-900/95 border-b border-slate-800 z-50 h-10 flex items-center overflow-hidden shadow-lg backdrop-blur-sm">
+                    <div className="flex animate-marquee whitespace-nowrap">
+                        {[...ASSETS, ...ASSETS, ...ASSETS].map((asset, idx) => (
+                            <div key={idx} className="flex items-center gap-2 mx-6 text-sm font-mono">
+                                <span className="font-bold text-slate-300">{asset.id.toUpperCase()}</span>
+                                <span className={asset.risk === 'High' || asset.risk === 'Extreme' ? 'text-green-400' : 'text-blue-400'}>
+                                    {asset.baseReturn.toFixed(2)}%
+                                </span>
+                                <span className="text-slate-600 text-xs">Vol: {asset.volatility}</span>
+                            </div>
+                        ))}
+                    </div>
+                    <style>{`
+                        @keyframes marquee {
+                            0% { transform: translateX(0); }
+                            100% { transform: translateX(-33.33%); }
+                        }
+                        .animate-marquee {
+                            animation: marquee 60s linear infinite;
+                        }
+                    `}</style>
+                </div>
+            );
+        };
+
+        const LiveGraphWidget = () => {
+            const [points, setPoints] = useState([]);
+            
+            useEffect(() => {
+                const initial = Array.from({length: 30}, () => 50 + Math.random() * 20);
+                setPoints(initial);
+                
+                const interval = setInterval(() => {
+                    setPoints(prev => {
+                        const last = prev[prev.length - 1];
+                        const change = (Math.random() - 0.5) * 15;
+                        let next = last + change;
+                        if (next > 95) next = 95;
+                        if (next < 5) next = 5;
+                        return [...prev.slice(1), next];
+                    });
+                }, 200);
+                return () => clearInterval(interval);
+            }, []);
+
+            const path = points.map((p, i) => `${(i / (points.length - 1)) * 100},${100 - p}`).join(' ');
+
+            return (
+                <div className="h-12 w-32 bg-slate-950 rounded border border-slate-800 relative overflow-hidden opacity-80">
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full">
+                        <polyline points={path} fill="none" stroke="#10b981" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+                    </svg>
+                </div>
+            );
+        };
+
+        const HowToPlayModal = ({ onClose }) => (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
+                <div className="bg-slate-900 w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-700 shadow-2xl">
+                    <div className="sticky top-0 bg-slate-900/95 p-4 border-b border-slate-700 flex justify-between items-center z-10">
+                        <h2 className="text-2xl font-bold text-white flex items-center gap-2">
+                            <BookOpen className="w-6 h-6 text-indigo-400" /> คู่มือการเล่น
+                        </h2>
+                        <button onClick={onClose} className="p-2 hover:bg-slate-800 rounded-full transition-colors">
+                            <X className="w-6 h-6 text-slate-400" />
+                        </button>
+                    </div>
+                    <div className="p-6 space-y-6 text-slate-300">
+                        <section>
+                            <h3 className="text-lg font-bold text-indigo-400 mb-2">🎯 เป้าหมายของเกม</h3>
+                            <p>สวมบทบาทเป็นนักลงทุนที่ต้องบริหารจัดการเงินให้งอกเงยชนะ "เงินเฟ้อ" และสร้างความมั่งคั่งสูงสุดภายในเวลาที่กำหนด (3-10 ปี) โดยต้องตัดสินใจลงทุนท่ามกลางสถานการณ์เศรษฐกิจที่ผันผวน</p>
+                        </section>
+
+                        <section>
+                            <h3 className="text-lg font-bold text-indigo-400 mb-2">🎮 วิธีการเล่น (Game Loop)</h3>
+                            <div className="space-y-4">
+                                <div className="flex gap-3">
+                                    <div className="bg-slate-800 p-2 rounded-lg h-fit"><Newspaper className="w-5 h-5 text-blue-400"/></div>
+                                    <div>
+                                        <strong className="text-white block">1. อ่านข่าวเศรษฐกิจ (News Phase)</strong>
+                                        <span className="text-sm">วิเคราะห์ข่าวประจำปีว่าส่งผลกระทบอย่างไรต่อสินทรัพย์ต่างๆ (เช่น ดอกเบี้ยขึ้น หุ้นอาจตก แต่เงินฝากดีขึ้น)</span>
+                                    </div>
+                                </div>
+                                <div className="flex gap-3">
+                                    <div className="bg-slate-800 p-2 rounded-lg h-fit"><Briefcase className="w-5 h-5 text-green-400"/></div>
+                                    <div>
+                                        <strong className="text-white block">2. จัดพอร์ตลงทุน (Allocation Phase)</strong>
+                                        <span className="text-sm">แบ่งเงินไปลงทุนในสินทรัพย์ต่างๆ ตามการวิเคราะห์ของคุณ อย่าลืมกระจายความเสี่ยง!</span>
+                                    </div>
+                                </div>
+                                <div className="flex gap-3">
+                                    <div className="bg-slate-800 p-2 rounded-lg h-fit"><Trophy className="w-5 h-5 text-yellow-400"/></div>
+                                    <div>
+                                        <strong className="text-white block">3. สรุปผลลัพธ์ (Result Phase)</strong>
+                                        <span className="text-sm">ดูผลตอบแทนที่เกิดขึ้นจริง พร้อมบทวิเคราะห์ว่าทำไมตลาดถึงเป็นเช่นนั้น</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section>
+                            <h3 className="text-lg font-bold text-indigo-400 mb-2">📈 รู้จักสินทรัพย์ลงทุน</h3>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                                <div className="bg-slate-800 p-3 rounded-lg border border-slate-700">
+                                    <div className="font-bold text-emerald-400 flex items-center gap-1"><Briefcase className="w-3 h-3"/> การออม (ไร้ความเสี่ยง)</div>
+                                    <div className="text-white mt-1">เงินฝาก, สลากออมสิน, พันธบัตร (ตลาดแรก)</div>
+                                    <div className="text-xs text-slate-500 mt-1">ดอกเบี้ยทบต้น (ต้องถือครองตามกำหนด)</div>
+                                </div>
+                                <div className="bg-slate-800 p-3 rounded-lg border border-slate-700">
+                                    <div className="font-bold text-blue-400 flex items-center gap-1"><Shield className="w-3 h-3"/> ความเสี่ยงต่ำ</div>
+                                    <div className="text-white mt-1">พันธบัตร (ตลาดรอง), หุ้นประกันภัย</div>
+                                    <div className="text-xs text-slate-500 mt-1">เงินต้นค่อนข้างปลอดภัย ผันผวนต่ำ</div>
+                                </div>
+                                <div className="bg-slate-800 p-3 rounded-lg border border-slate-700">
+                                    <div className="font-bold text-yellow-400 flex items-center gap-1"><Building className="w-3 h-3"/> ความเสี่ยงปานกลาง</div>
+                                    <div className="text-white mt-1">กองทุนรวม, ทองคำ, หุ้นธนาคาร, หุ้นอุปโภคบริโภค, หุ้นเกษตร, หุ้นอุตสาหกรรม</div>
+                                    <div className="text-xs text-slate-500 mt-1">เติบโตระยะยาว ชนะเงินเฟ้อ</div>
+                                </div>
+                                <div className="bg-slate-800 p-3 rounded-lg border border-slate-700">
+                                    <div className="font-bold text-rose-400 flex items-center gap-1"><Zap className="w-3 h-3"/> ความเสี่ยงสูง</div>
+                                    <div className="text-white mt-1">หุ้นเทคโนโลยี, พลังงาน, ท่องเที่ยว, ขนส่ง, Crypto</div>
+                                    <div className="text-xs text-slate-500 mt-1">กำไรสูง/ขาดทุนหนัก (High Risk High Return)</div>
+                                </div>
+                            </div>
+                            
+                            <div className="bg-rose-900/20 p-3 rounded-xl border border-rose-500/30 text-sm mt-4">
+                                <strong className="text-rose-400 block mb-1 flex items-center gap-2"><Shield className="w-4 h-4"/> กฎการถอนก่อนกำหนด (Penalty)</strong>
+                                <p className="text-slate-300 text-xs">หากถอนเงินจาก <strong>ฝากประจำ, สลากออมสิน, หรือพันธบัตร (ตลาดแรก)</strong> ก่อนครบกำหนดเวลา (2-3 ปี) ระบบจะ <strong>ริบดอกเบี้ยสะสมทั้งหมด</strong> ที่เคยได้รับจากยอดเงินนั้นคืน (ได้รับคืนเฉพาะเงินต้น)</p>
+                            </div>
+                        </section>
+
+                        <section className="bg-slate-800/50 p-4 rounded-xl border border-slate-700">
+                            <h3 className="text-lg font-bold text-indigo-400 mb-3 flex items-center gap-2">
+                                <Info className="w-5 h-5" /> คลังความรู้ (Glossary)
+                            </h3>
+                            <div className="space-y-3 text-sm">
+                                <div>
+                                    <strong className="text-white">เงินเฟ้อ (Inflation):</strong> ภาวะที่ราคาสินค้าแพงขึ้น ทำให้เงินจำนวนเท่าเดิมซื้อของได้น้อยลง การลงทุนที่ดีต้องชนะเงินเฟ้อ
+                                </div>
+                                <div>
+                                    <strong className="text-white">สภาพคล่อง (Liquidity):</strong> ความง่ายในการเปลี่ยนสินทรัพย์เป็นเงินสด (เช่น เงินฝากมีสภาพคล่องสูงกว่าที่ดิน)
+                                </div>
+                                <div>
+                                    <strong className="text-white">การกระจายความเสี่ยง (Diversification):</strong> การไม่ลงทุนในสิ่งเดียว เพื่อลดโอกาสขาดทุนหนักหากเกิดวิกฤต
+                                </div>
+                                <div>
+                                    <strong className="text-white">ผลตอบแทนที่แท้จริง (Real Return):</strong> กำไรที่หักผลกระทบจากเงินเฟ้อออกแล้ว คืออำนาจซื้อที่เพิ่มขึ้นจริงๆ
+                                </div>
+                                <div>
+                                    <strong className="text-white">ดอกเบี้ยทบต้น (Compound Interest):</strong> ดอกเบี้ยที่ได้รับจะถูกนำไปรวมกับเงินต้นเพื่อคำนวณดอกเบี้ยในรอบถัดไป ทำให้เงินงอกเงยเร็วขึ้น
+                                </div>
+                            </div>
+                        </section>
+                        
+                        <div className="bg-indigo-900/20 p-4 rounded-xl border border-indigo-500/30 text-center">
+                            <p className="font-bold text-white text-lg">💡 กฎเหล็ก: "High Risk, High Return"</p>
+                            <p className="text-sm mt-1 text-indigo-200">การลงทุนมีความเสี่ยง ผู้ลงทุนควรศึกษาข้อมูลก่อนตัดสินใจลงทุน</p>
+                        </div>
+                    </div>
+                    <div className="p-4 border-t border-slate-700 bg-slate-900/95 sticky bottom-0 z-10">
+                        <button onClick={onClose} className="w-full bg-indigo-600 hover:bg-indigo-500 text-white py-3 rounded-xl font-bold transition-colors shadow-lg">
+                            เข้าใจแล้ว! เริ่มเล่นเลย
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+
+        // --- Main Component ---
+        function App() {
+            const [user, setUser] = useState(null);
+            const [mode, setMode] = useState('menu'); // menu, host, client
+            const [roomCode, setRoomCode] = useState('');
+            const [showManual, setShowManual] = useState(false);
+            const [showHint, setShowHint] = useState(false);
+            
+            // Host State
+            const [hostState, setHostState] = useState(null);
+            const [players, setPlayers] = useState([]);
+            const [viewingPlayer, setViewingPlayer] = useState(null);
+            const [hostConfig, setHostConfig] = useState({ maxRounds: 5, startingCash: 1000000 });
+
+            // Client State
+            const [playerName, setPlayerName] = useState('');
+            const [clientState, setClientState] = useState(null);
+            const [myPortfolio, setMyPortfolio] = useState({});
+            const [buyInsurance, setBuyInsurance] = useState(false);
+            const [joined, setJoined] = useState(false);
+
+            // Single Player State
+            const [singleState, setSingleState] = useState(null);
+
+            // --- Auth & Effects ---
+            useEffect(() => {
+                const initAuth = async () => {
+                    try {
+                        await signInAnonymously(auth);
+                    } catch (error) {
+                        console.error("Auth Error:", error);
+                        alert(`ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้: ${error.message}\n\nตรวจสอบว่า:\n1. ใส่ Config ถูกต้อง\n2. เปิดใช้งาน Anonymous Auth ใน Firebase Console แล้ว\n3. เปิดใช้งาน Firestore Database แล้ว`);
+                    }
+                };
+                initAuth();
+                const unsubscribe = onAuthStateChanged(auth, setUser);
+                return () => unsubscribe();
+            }, []);
+
+            // Host: Create Room & Listen
+            useEffect(() => {
+                if (mode === 'host' && user) {
+                    const code = generateRoomCode();
+                    setRoomCode(code);
+                    
+                    const roomRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', `room_${code}`);
+                    
+                    setDoc(roomRef, {
+                        phase: 'lobby',
+                        round: 1,
+                        maxRounds: hostConfig.maxRounds,
+                        startingCash: hostConfig.startingCash,
+                        scenarioIndex: -1,
+                        marketVariance: {}, 
+                        timestamp: Date.now()
+                    }).catch(err => {
+                        console.error("Error creating room:", err);
+                        alert(`สร้างห้องไม่สำเร็จ: ${err.message}\n(กรุณาตรวจสอบ Firebase Console > Firestore Database > Rules)`);
+                        setMode('menu');
+                    });
+
+                    const unsub = onSnapshot(roomRef, (docSnap) => {
+                        if (docSnap.exists()) {
+                            const data = docSnap.data();
+                            setHostState(data);
+                            if (data.players) {
+                                setPlayers(Object.values(data.players));
+                            }
+                        }
+                    }, (error) => console.error("Host Snapshot Error:", error));
+                    return () => unsub();
+                }
+            }, [mode, user]);
+
+            // Client: Join Room Action
+            const joinRoom = async () => {
+                if (!roomCode || !playerName || !user) return;
+                
+                const roomRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', `room_${roomCode}`);
+                
+                try {
+                    // 1. เช็คก่อนว่ามีห้องนี้จริงไหม
+                    const docSnap = await getDoc(roomRef);
+                    if (!docSnap.exists()) {
+                        alert("ไม่พบห้องนี้! กรุณาตรวจสอบรหัสห้อง หรือให้ Host สร้างห้องใหม่");
+                        return;
+                    }
+
+                    const roomData = docSnap.data();
+                    const startCash = roomData.startingCash || 1000000;
+
+                    // 2. ถ้ามีห้อง ค่อยเอาชื่อใส่เข้าไป
+                    await updateDoc(roomRef, {
+                        [`players.${user.uid}`]: {
+                            id: user.uid,
+                            name: playerName,
+                            cash: startCash,
+                            totalValue: startCash,
+                            lockedFunds: [],
+                            status: 'joined',
+                            history: [],
+                            lastRoundProfit: 0
+                        }
+                    });
+
+                    setJoined(true);
+                    setMode('client');
+
+                } catch (err) {
+                    console.error("Error joining room:", err);
+                    alert(`เกิดข้อผิดพลาด: ${err.message}\n(อาจเป็นเพราะ Internet หรือสิทธิ์การเข้าถึง)`);
+                }
+            };
+
+            // Client: Listen to room changes (ทำงานเมื่อ mode เป็น client)
+            useEffect(() => {
+                if (mode === 'client' && user && roomCode) {
+                    const roomRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', `room_${roomCode}`);
+                    const unsub = onSnapshot(roomRef, (docSnap) => {
+                        if (docSnap.exists()) {
+                            const data = docSnap.data();
+                            setClientState(data);
+                            // Sync local portfolio
+                            const pData = data.players?.[user.uid];
+                            if (pData && (data.phase === 'news' || data.phase === 'resolving')) {
+                                setMyPortfolio(pData.portfolio || {});
+                            }
+                        } else {
+                            alert('ห้องนี้ถูกปิดไปแล้ว');
+                            setMode('menu');
+                            setJoined(false);
+                        }
+                    }, (error) => {
+                        console.error("Client Snapshot Error:", error);
+                    });
+                    return () => unsub();
+                }
+            }, [mode, user, roomCode]);
+
+            // --- Host Logic ---
+            const getRoomRef = () => doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', `room_${roomCode}`);
+
+            const hostStartRound = async () => {
+                if (!hostState) return;
+                const realIdx = Math.floor(Math.random() * SCENARIOS.length);
+                const tip = FINANCIAL_TIPS[Math.floor(Math.random() * FINANCIAL_TIPS.length)];
+                
+                const updates = {
+                    phase: 'news',
+                    scenarioIndex: realIdx,
+                    currentTip: tip
+                };
+                
+                players.forEach(p => {
+                    updates[`players.${p.id}.status`] = 'thinking';
+                });
+                setBuyInsurance(false);
+                setShowHint(false);
+
+                await updateDoc(getRoomRef(), updates);
+            };
+
+            const hostOpenAllocation = async () => {
+                await updateDoc(getRoomRef(), { phase: 'allocation' });
+            };
+
+            const hostCalculateResults = async () => {
+                if (!hostState) return;
+                const scenario = SCENARIOS[hostState.scenarioIndex];
+                
+                const marketPerf = {};
+                ASSETS.forEach(a => {
+                    if (a.interestRate !== undefined) {
+                        marketPerf[a.id] = 0; // Fixed Income assets have no price volatility
+                    } else if (a.id === 'crypto') {
+                        // Crypto Special Mechanics: Rug Pull vs To the Moon
+                        const rand = Math.random();
+                        const impact = scenario.impact[a.id] || 0;
+                        
+                        if (rand < 0.05) { // 5% Chance: Rug Pull (Crash)
+                            marketPerf[a.id] = -80 - (Math.random() * 15); // -80% to -95%
+                        } else if (rand > 0.90) { // 10% Chance: To the Moon
+                            marketPerf[a.id] = 50 + (Math.random() * 150); // +50% to +200%
+                        } else {
+                            const variance = (Math.random() * a.volatility * 1.5) - (a.volatility * 0.75); // Higher volatility
+                            marketPerf[a.id] = a.baseReturn + impact + variance;
+                        }
+                    } else {
+                        const impact = scenario.impact[a.id] || 0;
+                        const variance = (Math.random() * a.volatility) - (a.volatility / 2);
+                        marketPerf[a.id] = a.baseReturn + impact + variance;
+                    }
+                });
+
+                const updates = {};
+                updates.phase = 'resolving';
+                updates.marketResults = marketPerf;
+
+                players.forEach(p => {
+                    let newValue = 0;
+                    let profit = 0;
+                    let totalDividends = 0;
+                    let tradingVolume = 0;
+                    let taxableIncome = 0;
+                    let lotteryPrize = 0;
+                    let fee = 0;
+                    let tax = 0;
+                    let penalty = 0;
+                    const currentCash = p.cash || p.cashOnHand || p.totalValue || hostState.startingCash || 1000000;
+                    const portfolio = p.portfolio || {};
+                    const hasInsurance = p.buyInsurance || false;
+                    const insuranceCost = getInsurancePremium(p.totalValue || hostState.startingCash || 1000000);
+                    const carriedPortfolio = p.carriedPortfolio || {}; // Value after market impact but before rebalance
+
+                    // 1. Identify Broken Locks & Calculate Penalty (Host Side)
+                    const currentLocks = p.lockedFunds || [];
+                    let activeLocks = currentLocks.filter(l => l.unlockRound > hostState.round);
+                    
+                    ['fixed_deposit', 'lottery', 'gov_bond_primary'].forEach(id => {
+                        const amount = portfolio[id] || 0;
+                        const principal = activeLocks.filter(l => l.assetId === id).reduce((sum, l) => sum + l.amount, 0);
+                        
+                        if (amount < principal) { // User broke the lock (Withdrew early)
+                            const prevVal = carriedPortfolio[id] || 0;
+                            const interestLost = Math.max(0, prevVal - principal);
+                            newValue -= interestLost; // Deduct accumulated interest penalty
+                            penalty += interestLost;
+                            activeLocks = activeLocks.filter(l => l.assetId !== id); // Remove locks
+                        }
+                    });
+
+                    const updatedPortfolio = {};
+                    if (Object.keys(portfolio).length > 0) {
+                        // Calculate Trading Fee based on changes from carried values
+                        ASSETS.forEach(a => {
+                            if (a.interestRate !== undefined) return;
+                            const oldVal = carriedPortfolio[a.id] || 0;
+                            const newVal = portfolio[a.id] || 0;
+                            tradingVolume += Math.abs(newVal - oldVal);
+                        });
+                        fee = tradingVolume * TRADING_FEE_RATE;
+
+                        Object.entries(portfolio).forEach(([assetId, amount]) => {
+                            if (amount > 0) {
+                                const asset = ASSETS.find(a => a.id === assetId);
+                                let gain = 0;
+                                let dividend = 0;
+
+                                if (asset.interestRate !== undefined) {
+                                    // Fixed Income (Savings, FD, Bond, Lottery) - Compound Interest
+                                    // Calculate interest on the TOTAL amount in the portfolio (not just locked principal)
+                                    const grossInterest = amount * (asset.interestRate / 100);
+                                    const tax = grossInterest * (asset.taxRate || 0);
+                                    dividend = grossInterest - tax;
+                                    updatedPortfolio[assetId] = amount + dividend; // Compounding: Add interest to asset value
+                                } else {
+                                    // Normal Asset
+                                    const pct = marketPerf[assetId];
+                                    gain = amount * (pct / 100);
+                                    dividend = amount * ((asset?.dividendYield || 0) / 100);
+                                    updatedPortfolio[assetId] = amount + gain;
+                                    taxableIncome += gain + dividend;
+                                }
+
+                                newValue += updatedPortfolio[assetId];
+                                profit += gain + dividend;
+                                totalDividends += dividend;
+                            }
+                        });
+
+                        // Lottery Check
+                        if (portfolio['lottery'] > 0) {
+                            if (Math.random() < 0.10) {
+                                lotteryPrize = LOTTERY_PRIZE;
+                            }
+                        }
+
+                        const cashOnHand = p.cashOnHand || 0;
+                        newValue += cashOnHand - fee - (hasInsurance ? insuranceCost : 0) + lotteryPrize;
+                        profit += lotteryPrize - fee;
+                        
+                        // Lock Logic
+                        // Note: activeLocks was already filtered/updated in the "Identify Broken Locks" step above
+                        const newLocks = [...activeLocks];
+                        
+                        ['fixed_deposit', 'lottery', 'gov_bond_primary'].forEach(lockId => {
+                            const currentAmt = portfolio[lockId] || 0;
+                            const prevAmt = carriedPortfolio[lockId] || 0;
+                            const freshCapital = Math.max(0, currentAmt - prevAmt); // Only lock fresh capital
+                            if (freshCapital > 0) {
+                                let duration = 2;
+                                if (lockId === 'lottery' || lockId === 'gov_bond_primary') duration = 3;
+                                newLocks.push({ assetId: lockId, amount: freshCapital, unlockRound: hostState.round + duration });
+                            }
+                        });
+                        
+                        updates[`players.${p.id}.lockedFunds`] = newLocks;
+                        
+                        tax = taxableIncome > 0 ? taxableIncome * INCOME_TAX_RATE : 0;
+                        newValue -= tax;
+                        profit -= tax;
+                        profit -= penalty; // หัก penalty ออกจาก profit ด้วย
+
+                        updates[`players.${p.id}.lastTradingFee`] = fee;
+                        updates[`players.${p.id}.lastRoundTax`] = tax;
+                        updates[`players.${p.id}.insurancePaid`] = hasInsurance ? insuranceCost : 0;
+                        updates[`players.${p.id}.lastRoundLottery`] = lotteryPrize;
+                    } else {
+                        newValue = currentCash;
+                        newValue -= penalty; // กรณีขายหมดเกลี้ยง ก็ต้องหัก penalty
+                        profit = 0;
+                        profit -= penalty;
+                        updates[`players.${p.id}.lastTradingFee`] = 0;
+                        updates[`players.${p.id}.lastRoundTax`] = 0;
+                        updates[`players.${p.id}.lastRoundLottery`] = 0;
+                    }
+                    
+                    // Add Salary
+                    let salaryAdded = 0;
+                    if (hostState.round < hostState.maxRounds) {
+                        newValue += ANNUAL_SALARY;
+                        salaryAdded = ANNUAL_SALARY;
+                    }
+                    updates[`players.${p.id}.lastRoundSalary`] = salaryAdded;
+
+                    // Random Personal Event (30% chance) - Unique per player
+                    let personalEvent = null;
+                    if (Math.random() < 0.3) {
+                        const rawEvent = PERSONAL_EVENTS[Math.floor(Math.random() * PERSONAL_EVENTS.length)];
+                        personalEvent = { ...rawEvent };
+
+                        if (personalEvent.type === 'negative' && hasInsurance) {
+                            personalEvent.isProtected = true;
+                            personalEvent.originalImpact = personalEvent.impact;
+                            personalEvent.impact = 0;
+                        }
+
+                        newValue += personalEvent.impact;
+                    }
+
+                    updates[`players.${p.id}.lastPersonalEvent`] = personalEvent;
+                    updates[`players.${p.id}.lastRoundPortfolio`] = portfolio;
+                    updates[`players.${p.id}.totalValue`] = newValue;
+                    updates[`players.${p.id}.lastRoundPenalty`] = penalty;
+                    updates[`players.${p.id}.cash`] = newValue; 
+                    updates[`players.${p.id}.cashOnHand`] = newValue;
+                    updates[`players.${p.id}.portfolio`] = updatedPortfolio;
+                    updates[`players.${p.id}.lastRoundDividends`] = totalDividends;
+                    updates[`players.${p.id}.carriedPortfolio`] = updatedPortfolio;
+                    updates[`players.${p.id}.status`] = 'viewing_result';
+                    updates[`players.${p.id}.lastRoundProfit`] = profit;
+
+                    // Save History for Multiplayer Summary
+                    const roundData = {
+                        round: hostState.round,
+                        newsTitle: scenario.newsTitle,
+                        profit: profit,
+                        inflation: scenario.inflation,
+                        dividends: totalDividends,
+                        tradingFee: fee,
+                        tax: tax,
+                        penalty: penalty,
+                        lotteryPrize: lotteryPrize,
+                        insurancePaid: hasInsurance ? insuranceCost : 0,
+                        salary: salaryAdded,
+                        personalEvent: personalEvent,
+                        totalValue: newValue,
+                        portfolio: { ...portfolio },
+                        marketResults: marketPerf
+                    };
+                    const newHistory = [...(p.history || []), roundData];
+                    updates[`players.${p.id}.history`] = newHistory;
+                });
+
+                await updateDoc(getRoomRef(), updates);
+            };
+
+            const hostNextRound = async () => {
+                if (hostState.round < hostState.maxRounds) {
+                    const realIdx = getWeightedScenarioIndex(hostState.scenarioIndex);
+                    const tip = FINANCIAL_TIPS[Math.floor(Math.random() * FINANCIAL_TIPS.length)];
+                    setShowHint(false);
+                    await updateDoc(getRoomRef(), {
+                        phase: 'news',
+                        round: hostState.round + 1,
+                        scenarioIndex: realIdx,
+                        currentTip: tip
+                    });
+                } else {
+                    await updateDoc(getRoomRef(), { phase: 'summary' });
+                }
+            };
+
+            // --- Client Logic ---
+            const clientSubmitPortfolio = async () => {
+                if (!user || !clientState) return;
+                const totalAllocated = Object.values(myPortfolio).reduce((a, b) => a + b, 0);
+                const playerData = clientState.players[user.uid];
+                const currentTotal = playerData.totalValue || 1000000;
+                const remaining = currentTotal - totalAllocated;
+
+                if (remaining < 0) {
+                    alert("เงินลงทุนเกินจำนวนที่มี!");
+                    return;
+                }
+
+                const roomRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'rooms', `room_${roomCode}`);
+                
+                await updateDoc(roomRef, {
+                    [`players.${user.uid}.portfolio`]: myPortfolio,
+                    [`players.${user.uid}.cashOnHand`]: remaining,
+                    [`players.${user.uid}.buyInsurance`]: buyInsurance,
+                    [`players.${user.uid}.status`]: 'submitted'
+                });
+            };
+
+            const updateAlloc = (id, val) => {
+                setMyPortfolio(prev => ({ ...prev, [id]: val }));
+            };
+
+            const sellAll = () => {
+                setMyPortfolio({});
+            };
+
+            // --- Single Player Logic ---
+            const startSinglePlayer = () => {
+                setMode('single');
+                setSingleState({ phase: 'goal_selection' });
+            };
+
+            const startGameWithGoal = (goal) => {
+                const realIdx = Math.floor(Math.random() * SCENARIOS.length);
+                const tip = FINANCIAL_TIPS[Math.floor(Math.random() * FINANCIAL_TIPS.length)];
+                setShowHint(false);
+                setSingleState({
+                    phase: 'news',
+                    buyInsurance: false,
+                    round: 1,
+                    maxRounds: 5,
+                    currentTip: tip,
+                    totalValue: 1000000,
+                    scenarioIndex: realIdx,
+                    lastRoundProfit: 0,
+                    lockedFunds: [],
+                    history: [],
+                    carriedPortfolio: {},
+                    targetGoal: goal
+                });
+                setMyPortfolio({});
+                setBuyInsurance(false);
+            };
+
+            const singleSubmitAllocation = () => {
+                const totalAllocated = Object.values(myPortfolio).reduce((a, b) => a + b, 0);
+                if (totalAllocated > singleState.totalValue) {
+                    alert("เงินลงทุนเกินจำนวนที่มี!");
+                    return;
+                }
+                
+                const scenario = SCENARIOS[singleState.scenarioIndex];
+                const marketPerf = {};
+                ASSETS.forEach(a => {
+                    if (a.interestRate !== undefined) {
+                        marketPerf[a.id] = 0; // Fixed Income assets have no price volatility
+                    } else if (a.id === 'crypto') {
+                        // Crypto Special Mechanics: Rug Pull vs To the Moon
+                        const rand = Math.random();
+                        const impact = scenario.impact[a.id] || 0;
+                        
+                        if (rand < 0.05) { // 5% Chance: Rug Pull (Crash)
+                            marketPerf[a.id] = -80 - (Math.random() * 15); // -80% to -95%
+                        } else if (rand > 0.90) { // 10% Chance: To the Moon
+                            marketPerf[a.id] = 50 + (Math.random() * 150); // +50% to +200%
+                        } else {
+                            const variance = (Math.random() * a.volatility * 1.5) - (a.volatility * 0.75); // Higher volatility
+                            marketPerf[a.id] = a.baseReturn + impact + variance;
+                        }
+                    } else {
+                        const impact = scenario.impact[a.id] || 0;
+                        const variance = (Math.random() * a.volatility) - (a.volatility / 2);
+                        marketPerf[a.id] = a.baseReturn + impact + variance;
+                    }
+                });
+
+                let newValue = 0;
+                let profit = 0;
+                let totalDividends = 0;
+                let tradingVolume = 0;
+                let taxableIncome = 0;
+                let lotteryPrize = 0;
+                let penalty = 0;
+                const insuranceCost = getInsurancePremium(singleState.totalValue);
+                const remainingCash = singleState.totalValue - totalAllocated;
+
+                // Calculate Trading Fee
+                const prevRound = singleState.history.length > 0 ? singleState.history[singleState.history.length - 1] : null;
+                ASSETS.forEach(a => {
+                    if (a.interestRate !== undefined) return;
+                    const carried = prevRound 
+                        ? (prevRound.portfolio[a.id] || 0) * (1 + (prevRound.marketResults[a.id] || 0) / 100)
+                        : 0;
+                    tradingVolume += Math.abs((myPortfolio[a.id] || 0) - carried);
+                });
+                const fee = tradingVolume * TRADING_FEE_RATE;
+
+                Object.entries(myPortfolio).forEach(([id, amount]) => {
+                    const asset = ASSETS.find(a => a.id === id);
+                    let gain = 0;
+                    let dividend = 0;
+
+                    if (asset.interestRate !== undefined) {
+                        const grossInterest = amount * (asset.interestRate / 100);
+                        const tax = grossInterest * (asset.taxRate || 0);
+                        dividend = grossInterest - tax;
+                        newValue += amount + dividend; // Principal (kept in value) + Interest (added to value)
+                    } else {
+                        const gainVal = amount * (marketPerf[id] / 100);
+                        const divVal = amount * ((asset?.dividendYield || 0) / 100);
+                        newValue += amount + gainVal + divVal;
+                        gain = gainVal;
+                        dividend = divVal;
+                        taxableIncome += gain + dividend;
+                    }
+                    profit += gain + dividend;
+                    totalDividends += dividend;
+                });
+
+                // Lottery Check
+                if (myPortfolio['lottery'] > 0) {
+                    if (Math.random() < 0.10) {
+                        lotteryPrize = LOTTERY_PRIZE;
+                    }
+                }
+                
+                newValue += remainingCash - fee + lotteryPrize;
+                profit += lotteryPrize - fee;
+
+                // Lock Logic & Penalty (ริบดอกเบี้ยหากถอนก่อนกำหนด)
+                const currentLocks = singleState.lockedFunds || [];
+                let activeLocks = currentLocks.filter(l => l.unlockRound > singleState.round);
+
+                ['fixed_deposit', 'lottery', 'gov_bond_primary'].forEach(id => {
+                    const amount = myPortfolio[id] || 0;
+                    const principal = activeLocks.filter(l => l.assetId === id).reduce((sum, l) => sum + l.amount, 0);
+                    
+                    if (amount < principal) {
+                        // ถอนก่อนกำหนด: ริบดอกเบี้ยสะสมทั้งหมด (คืนเฉพาะเงินต้น)
+                        const prevVal = singleState.carriedPortfolio?.[id] || 0;
+                        const interestLost = Math.max(0, prevVal - principal);
+                        penalty += interestLost;
+                        activeLocks = activeLocks.filter(l => l.assetId !== id); // ปลดล็อกเพราะถอนไปแล้ว
+                    }
+                });
+
+                newValue -= penalty; // หักดอกเบี้ยที่ถูกริบออกจากมูลค่าพอร์ต
+
+                const newLocks = [...activeLocks];
+                
+                ['fixed_deposit', 'lottery', 'gov_bond_primary'].forEach(lockId => {
+                    const currentAmt = myPortfolio[lockId] || 0;
+                    const lockedSum = activeLocks.filter(l => l.assetId === lockId).reduce((sum, l) => sum + l.amount, 0);
+                    const newLockAmount = Math.max(0, currentAmt - lockedSum);
+                    if (newLockAmount > 0) {
+                        let duration = 2;
+                        if (lockId === 'lottery' || lockId === 'gov_bond_primary') duration = 3;
+                        newLocks.push({ assetId: lockId, amount: newLockAmount, unlockRound: singleState.round + duration });
+                    }
+                });
+                
+                const tax = taxableIncome > 0 ? taxableIncome * INCOME_TAX_RATE : 0;
+                newValue -= tax;
+                profit -= tax;
+                profit -= penalty; // หัก penalty ออกจาก profit ที่แสดงผล
+
+                // Random Personal Event (30% chance)
+                let personalEvent = null;
+                if (Math.random() < 0.3) {
+                    const rawEvent = PERSONAL_EVENTS[Math.floor(Math.random() * PERSONAL_EVENTS.length)];
+                    personalEvent = { ...rawEvent };
+
+                    if (personalEvent.type === 'negative' && buyInsurance) {
+                        personalEvent.isProtected = true;
+                        personalEvent.originalImpact = personalEvent.impact;
+                        personalEvent.impact = 0;
+                    }
+
+                    newValue += personalEvent.impact;
+                }
+
+                if (buyInsurance) {
+                    newValue -= insuranceCost;
+                }
+                
+                // Add Salary
+                let salaryAdded = 0;
+                if (singleState.round < singleState.maxRounds) {
+                    newValue += ANNUAL_SALARY;
+                    salaryAdded = ANNUAL_SALARY;
+                }
+
+                const roundData = {
+                    round: singleState.round,
+                    newsTitle: scenario.newsTitle,
+                    profit: profit,
+                    inflation: scenario.inflation,
+                    dividends: totalDividends,
+                    tradingFee: fee,
+                    tax: tax,
+                    penalty: penalty,
+                    lotteryPrize: lotteryPrize,
+                    insurancePaid: buyInsurance ? insuranceCost : 0,
+                    salary: salaryAdded,
+                    personalEvent: personalEvent,
+                    totalValue: newValue,
+                    portfolio: { ...myPortfolio },
+                    marketResults: marketPerf
+                };
+
+                setSingleState(prev => ({
+                    ...prev,
+                    phase: 'resolving',
+                    totalValue: newValue,
+                    lastRoundProfit: profit,
+                    lastRoundDividends: totalDividends,
+                    lastTradingFee: fee,
+                    lastRoundTax: tax,
+                    lastRoundPenalty: penalty,
+                    lastRoundLottery: lotteryPrize,
+                    lockedFunds: newLocks,
+                    lastRoundSalary: salaryAdded,
+                    lastInsurancePaid: buyInsurance ? insuranceCost : 0,
+                    lastPersonalEvent: personalEvent,
+                    marketResults: marketPerf,
+                    history: [...(prev.history || []), roundData]
+                }));
+            };
+
+            const singleNextRound = () => {
+                if (singleState.round < singleState.maxRounds) {
+                    // Calculate carried over portfolio values (Initial + Profit/Loss)
+                    const carriedPortfolio = {};
+                    Object.entries(myPortfolio).forEach(([id, amount]) => {
+                        const asset = ASSETS.find(a => a.id === id);
+                        if (asset.interestRate !== undefined) {
+                            // Compound Interest: Add net interest to the carried portfolio
+                            const grossInterest = amount * (asset.interestRate / 100);
+                            const tax = grossInterest * (asset.taxRate || 0);
+                            const netInterest = grossInterest - tax;
+                            carriedPortfolio[id] = amount + netInterest;
+                        } else {
+                            const pct = singleState.marketResults[id] || 0;
+                            carriedPortfolio[id] = amount + (amount * pct / 100);
+                        }
+                    });
+
+                    const realIdx = getWeightedScenarioIndex(singleState.scenarioIndex);
+                    const tip = FINANCIAL_TIPS[Math.floor(Math.random() * FINANCIAL_TIPS.length)];
+
+                    setShowHint(false);
+                    setSingleState(prev => ({
+                        ...prev,
+                        phase: 'news',
+                        round: prev.round + 1,
+                        currentTip: tip,
+                        scenarioIndex: realIdx,
+                        carriedPortfolio: carriedPortfolio
+                    }));
+                    setMyPortfolio(carriedPortfolio);
+                    setBuyInsurance(false);
+                } else {
+                    setSingleState(prev => ({ ...prev, phase: 'summary' }));
+                }
+            };
+
+            const getInvestmentAdvice = (history, goal) => {
+                const advice = [];
+                if (!history || history.length === 0) return advice;
+
+                const lastRound = history[history.length - 1];
+                
+                if (goal) {
+                    const isGoalReached = lastRound.totalValue >= goal.target;
+                    if (isGoalReached) {
+                        advice.push({ type: 'good', text: "🎉 ยินดีด้วย! คุณบรรลุเป้าหมายทางการเงินแล้ว รักษามาตรฐานนี้ไว้" });
+                    } else {
+                        advice.push({ type: 'warn', text: "🎯 คุณยังไม่ถึงเป้าหมาย ลองเพิ่มสัดส่วนการลงทุนในสินทรัพย์ที่ให้ผลตอบแทนสูงขึ้น หรือลดค่าใช้จ่ายที่ไม่จำเป็น" });
+                    }
+                }
+
+                const avgCashRatio = history.reduce((sum, h) => {
+                    const invested = Object.values(h.portfolio).reduce((a, b) => a + b, 0);
+                    return sum + ((h.totalValue - invested) / h.totalValue);
+                }, 0) / history.length;
+
+                if (avgCashRatio > 0.4) advice.push({ type: 'info', text: "💰 คุณถือเงินสดมากเกินไป (Cash Drag) ทำให้เสียโอกาสสร้างผลตอบแทน ลองกล้าลงทุนให้มากขึ้น" });
+
+                const avgAssets = history.reduce((sum, h) => sum + Object.keys(h.portfolio).filter(k => h.portfolio[k] > 0).length, 0) / history.length;
+                if (avgAssets < 3) advice.push({ type: 'info', text: "⚖️ คุณกระจายความเสี่ยงน้อยไป ลองลงทุนในสินทรัพย์หลากหลายประเภทเพื่อลดความผันผวน" });
+                if (avgAssets > 6) advice.push({ type: 'info', text: "📊 คุณกระจายการลงทุนมากเกินไป (Over-diversification) อาจทำให้ผลตอบแทนไม่เต็มเม็ดเต็มหน่วย" });
+
+                return advice;
+            };
+
+            // --- RENDER ---
+            if (mode === 'menu') {
+                return (
+                    <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4 text-white">
+                        <div className="w-full max-w-md space-y-8 text-center">
+                            <div className="flex justify-center mb-4">
+                                <div className="bg-indigo-600 p-4 rounded-full shadow-lg shadow-indigo-500/50">
+                                    <Building className="w-12 h-12 text-white" />
+                                </div>
+                            </div>
+                            <h1 className="text-4xl font-black">Smart Investor<br/><span className="text-indigo-400 text-xl">เกมจำลองการลงทุน (ฉบับนักเรียนไทย)</span></h1>
+                            <p className="text-slate-400 mt-2 mb-4">เรียนรู้เรื่องการเงิน การออม และการลงทุน ผ่านเกมจำลองสถานการณ์เสมือนจริง<br/>ฝึกวิเคราะห์ข่าวเศรษฐกิจและบริหารพอร์ตให้เติบโตชนะเงินเฟ้อ</p>
+                            
+                            <div className="grid grid-cols-1 gap-4">
+                                <button onClick={() => setShowManual(true)} className="bg-slate-700 hover:bg-slate-600 text-white p-4 rounded-xl font-bold flex items-center justify-center gap-3 transition-all transform hover:-translate-y-1 border border-slate-600">
+                                    <BookOpen className="w-6 h-6 text-indigo-400" /> คู่มือการเล่น & วิธีการเล่น
+                                </button>
+
+                                <button onClick={startSinglePlayer} className="bg-green-600 hover:bg-green-500 text-white p-4 rounded-xl font-bold flex items-center justify-center gap-3 transition-all transform hover:-translate-y-1">
+                                    <User className="w-6 h-6" /> เล่นคนเดียว (Single Player)
+                                </button>
+
+                                <button 
+                                    onClick={() => { if(user) setMode('host_setup'); }}
+                                    disabled={!user}
+                                    className="bg-indigo-600 hover:bg-indigo-500 text-white p-4 rounded-xl font-bold flex items-center justify-center gap-3 transition-all transform hover:-translate-y-1 disabled:opacity-50"
+                                >
+                                    <QrCode className="w-6 h-6" /> สร้างห้อง (สำหรับ Host/จอหลัก)
+                                </button>
+
+                                <div className="bg-slate-800 p-6 rounded-xl border border-slate-700">
+                                    <h3 className="text-slate-400 mb-4 text-sm font-bold uppercase">เข้าร่วมเล่นเกม</h3>
+                                    <input type="text" placeholder="ชื่อของคุณ" className="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 mb-3 text-white focus:border-indigo-500 outline-none" value={playerName} onChange={e => setPlayerName(e.target.value)} />
+                                    <input type="text" placeholder="Room Code (เช่น 1234)" className="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 mb-4 text-white font-mono text-center tracking-widest text-xl focus:border-indigo-500 outline-none" value={roomCode} onChange={e => setRoomCode(e.target.value)} />
+                                    <button onClick={joinRoom} disabled={!playerName || !roomCode || !user} className="w-full bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-white p-3 rounded-lg font-bold flex items-center justify-center gap-2">
+                                        <Smartphone className="w-5 h-5" /> เข้าร่วมห้อง
+                                    </button>
+                                </div>
+                            </div>
+
+                            {showManual && <HowToPlayModal onClose={() => setShowManual(false)} />}
+                        </div>
+                    </div>
+                );
+            }
+
+            if (mode === 'host_setup') {
+                return (
+                    <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4 text-white">
+                        <div className="w-full max-w-md bg-slate-800 p-8 rounded-2xl border border-slate-700 shadow-xl animate-fadeIn">
+                            <h2 className="text-3xl font-bold mb-6 text-center">ตั้งค่าห้องเกม</h2>
+                            
+                            <div className="space-y-6">
+                                <div>
+                                    <label className="block text-slate-400 mb-2 text-sm font-bold uppercase">จำนวนรอบ (ปี)</label>
+                                    <div className="grid grid-cols-3 gap-2">
+                                        {[3, 5, 10].map(r => (
+                                            <button 
+                                                key={r}
+                                                onClick={() => setHostConfig(prev => ({ ...prev, maxRounds: r }))}
+                                                className={`p-3 rounded-lg font-bold border transition-all ${hostConfig.maxRounds === r ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500'}`}
+                                            >
+                                                {r} ปี
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block text-slate-400 mb-2 text-sm font-bold uppercase">เงินเริ่มต้น</label>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {[100000, 500000, 1000000, 5000000].map(c => (
+                                            <button 
+                                                key={c}
+                                                onClick={() => setHostConfig(prev => ({ ...prev, startingCash: c }))}
+                                                className={`p-3 rounded-lg font-bold border transition-all ${hostConfig.startingCash === c ? 'bg-green-600 border-green-500 text-white' : 'bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500'}`}
+                                            >
+                                                {formatMoney(c).split('.')[0]}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="pt-4 flex gap-3">
+                                    <button onClick={() => setMode('menu')} className="flex-1 bg-slate-700 hover:bg-slate-600 text-white p-3 rounded-xl font-bold">ยกเลิก</button>
+                                    <button onClick={() => setMode('host')} className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white p-3 rounded-xl font-bold">สร้างห้อง</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (mode === 'host') {
+                if (!hostState) return <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center">Creating Room...</div>;
+                const currentScenario = hostState.scenarioIndex >= 0 ? SCENARIOS[hostState.scenarioIndex] : null;
+
+                return (
+                    <div className="min-h-screen bg-slate-950 text-white pt-16 p-6 flex flex-col items-center bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-black">
+                        <MarketTicker />
+                        
+                        <div className="w-full max-w-7xl grid grid-cols-1 md:grid-cols-3 gap-4 mb-8 animate-slideIn">
+                            {/* Room Info */}
+                            <div className="bg-slate-900/80 backdrop-blur p-4 rounded-xl border border-slate-700 flex items-center gap-4 shadow-lg">
+                                <div>
+                                    <div className="text-slate-400 text-[10px] uppercase tracking-widest font-bold">Room Code</div>
+                                    <div className="text-3xl font-mono font-black text-indigo-400 tracking-wider">{roomCode}</div>
+                                </div>
+                            </div>
+
+                            {/* Market Status */}
+                            <div className="bg-slate-900/80 backdrop-blur p-4 rounded-xl border border-slate-700 flex items-center justify-between shadow-lg">
+                                <div>
+                                    <div className="text-slate-400 text-[10px] uppercase tracking-widest font-bold">Market Status</div>
+                                    <div className="text-xl font-bold text-green-400 flex items-center gap-2 mt-1">
+                                        <span className="relative flex h-2 w-2">
+                                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                                          <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+                                        </span>
+                                        LIVE TRADING
+                                    </div>
+                                </div>
+                                <LiveGraphWidget />
+                            </div>
+
+                            {/* Players */}
+                            <div className="bg-slate-900/80 backdrop-blur p-4 rounded-xl border border-slate-700 flex items-center justify-between shadow-lg">
+                                <div>
+                                    <div className="text-slate-400 text-[10px] uppercase tracking-widest font-bold">Active Investors</div>
+                                    <div className="text-3xl font-bold flex items-center gap-2 mt-1 text-white">
+                                        <Users className="w-6 h-6 text-blue-400" /> {players.length}
+                                    </div>
+                                </div>
+                                <div className="text-right">
+                                    <div className="text-slate-500 text-[10px]">Round</div>
+                                    <div className="text-xl font-mono font-bold text-slate-300">{hostState.round}/{hostState.maxRounds}</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="w-full max-w-7xl flex-1 flex flex-col items-center justify-center">
+                            {hostState.phase === 'lobby' && (
+                                <div className="text-center space-y-6 animate-fadeIn">
+                                    <h1 className="text-5xl font-black mb-4">พร้อมเริ่มเกมหรือยัง?</h1>
+                                    <div className="flex flex-col items-center gap-4">
+                                        <div className="bg-white p-4 rounded-2xl inline-block shadow-2xl mx-auto">
+                                            <img src={`https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(window.location.href)}`} className="w-64 h-64" alt="QR Code" />
+                                        </div>
+                                        <button 
+                                            onClick={() => { navigator.clipboard.writeText(window.location.href); alert('คัดลอกลิงก์เรียบร้อย!'); }}
+                                            className="flex items-center gap-2 px-6 py-2 bg-slate-800 hover:bg-slate-700 text-indigo-300 rounded-full font-bold transition-colors border border-slate-700 hover:border-indigo-500"
+                                        >
+                                            <Copy className="w-4 h-4" /> คัดลอกลิงก์
+                                        </button>
+                                    </div>
+                                    <p className="text-xl text-slate-400">ให้ผู้เล่นสแกน QR Code หรือใส่รหัสเพื่อเข้าร่วม</p>
+                                    <div className="grid grid-cols-4 gap-4 w-full max-w-3xl mx-auto my-8">
+                                        {players.map(p => (
+                                            <div key={p.id} className="bg-slate-800 p-3 rounded-lg border border-slate-700 text-center animate-popIn relative group">
+                                                <button 
+                                                    onClick={(e) => { e.stopPropagation(); hostKickPlayer(p.id); }}
+                                                    className="absolute -top-2 -right-2 bg-red-500 hover:bg-red-600 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity shadow-sm z-10"
+                                                    title="เตะผู้เล่น"
+                                                >
+                                                    <X className="w-3 h-3" />
+                                                </button>
+                                                <div className="font-bold truncate">{p.name}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <button onClick={hostStartRound} className="bg-green-600 hover:bg-green-500 text-white px-8 py-4 rounded-xl text-2xl font-bold shadow-lg shadow-green-900/50 flex items-center gap-3 mx-auto">
+                                        <Play className="w-8 h-8" /> เริ่มเกมเลย!
+                                    </button>
+                                </div>
+                            )}
+
+                            {hostState.phase === 'news' && currentScenario && (
+                                <div className="w-full max-w-4xl bg-slate-800 p-10 rounded-2xl border border-slate-700 shadow-2xl text-center animate-slideIn">
+                                    <div className="flex items-center justify-center gap-3 mb-6 text-indigo-400">
+                                        <Newspaper className="w-8 h-8" />
+                                        <span className="text-xl font-bold uppercase tracking-widest">ข่าวปีที่ {hostState.round}</span>
+                                    </div>
+                                    <h2 className="text-5xl font-black mb-6 leading-tight">"{currentScenario.newsTitle}"</h2>
+                                    <p className="text-2xl text-slate-300 leading-relaxed mb-8">{currentScenario.newsContent}</p>
+                                    
+                                    <button 
+                                        onClick={() => setShowHint(!showHint)} 
+                                        className="text-indigo-400 hover:text-indigo-300 text-lg font-bold flex items-center gap-2 mx-auto mb-6 transition-colors"
+                                    >
+                                        {showHint ? <Minus className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
+                                        {showHint ? 'ซ่อนคำใบ้' : 'แสดงคำใบ้ (Hint)'}
+                                    </button>
+                                    {showHint && (
+                                        <div className="bg-indigo-900/30 p-6 rounded-xl text-indigo-200 text-lg mb-8 inline-block text-left animate-fadeIn">
+                                            <strong>Hint:</strong> {currentScenario.hint}
+                                        </div>
+                                    )}
+                                    <div className="mt-8">
+                                        <button onClick={hostOpenAllocation} className="bg-blue-600 hover:bg-blue-500 text-white px-8 py-3 rounded-xl font-bold text-xl">เปิดให้นักลงทุนจัดพอร์ต</button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {hostState.phase === 'allocation' && (
+                                <div className="text-center w-full max-w-4xl animate-fadeIn">
+                                    <div className="mb-8">
+                                        <Loader2 className="w-16 h-16 text-blue-500 animate-spin mx-auto mb-4" />
+                                        <h2 className="text-4xl font-bold">กำลังรอการตัดสินใจของนักลงทุน...</h2>
+                                    </div>
+                                    <div className="grid grid-cols-3 md:grid-cols-4 gap-4 mb-8">
+                                        {players.map(p => (
+                                            <div key={p.id} className={`p-4 rounded-xl border transition-all relative group ${p.status === 'submitted' ? 'bg-green-900/30 border-green-500' : 'bg-slate-800 border-slate-700'}`}>
+                                                <button 
+                                                    onClick={(e) => { e.stopPropagation(); hostKickPlayer(p.id); }}
+                                                    className="absolute -top-2 -right-2 bg-red-500 hover:bg-red-600 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity shadow-sm z-10"
+                                                    title="เตะผู้เล่น"
+                                                >
+                                                    <X className="w-3 h-3" />
+                                                </button>
+                                                <div className="font-bold">{p.name}</div>
+                                                <div className={`text-sm ${p.status === 'submitted' ? 'text-green-400' : 'text-yellow-400'}`}>{p.status === 'submitted' ? 'เรียบร้อย' : 'กำลังคิด...'}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <button onClick={hostCalculateResults} className="bg-rose-600 hover:bg-rose-500 text-white px-8 py-3 rounded-xl font-bold text-xl">ปิดรับคำสั่งซื้อ & เฉลยผลลัพธ์</button>
+                                </div>
+                            )}
+
+                            {hostState.phase === 'resolving' && currentScenario && (
+                                <div className="w-full max-w-5xl animate-fadeIn">
+                                    <div className="bg-gradient-to-r from-red-900/50 to-slate-900 p-8 rounded-2xl border border-red-500/30 text-center mb-8 relative overflow-hidden">
+                                        <div className="relative z-10">
+                                            <h3 className="text-red-400 font-bold uppercase tracking-widest mb-2">BREAKING NEWS</h3>
+                                            <h2 className="text-4xl font-black text-white mb-4">{currentScenario.eventTitle}</h2>
+                                            <p className="text-xl text-slate-300">{currentScenario.eventDescription}</p>
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="bg-slate-800 p-6 rounded-xl border border-slate-700 mb-8 text-left">
+                                        <div className="text-indigo-400 font-bold uppercase mb-2 flex items-center gap-2"><Briefcase className="w-5 h-5"/> บทวิเคราะห์ตลาด (Market Analysis)</div>
+                                        <div className="text-slate-300 leading-relaxed" dangerouslySetInnerHTML={{__html: currentScenario.analysis}}></div>
+                                    </div>
+
+                                    <LeaderboardChart players={players} />
+
+                                    <div className="text-center">
+                                        <button onClick={hostNextRound} className="bg-indigo-600 hover:bg-indigo-500 text-white px-8 py-3 rounded-xl font-bold text-xl">{hostState.round < hostState.maxRounds ? 'ไปต่อปีถัดไป' : 'จบเกม / ดูสรุป'}</button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {hostState.phase === 'summary' && (
+                                <>
+                                {viewingPlayer ? (
+                                    <div className="animate-fadeIn w-full max-w-4xl mx-auto">
+                                        <button onClick={() => setViewingPlayer(null)} className="mb-6 bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded-lg flex items-center gap-2">
+                                            &larr; กลับไปที่สรุปรวม
+                                        </button>
+                                        
+                                        <div className="bg-slate-800/50 p-6 rounded-2xl border border-slate-700 mb-8">
+                                            <div className="text-center mb-4">
+                                                <h2 className="text-3xl font-black mb-2">ผลงานของ: {viewingPlayer.name}</h2>
+                                                <div className="text-4xl font-bold text-green-400 mb-2">{formatMoney(viewingPlayer.totalValue || 0)}</div>
+                                                
+                                                {(() => {
+                                                    const startCash = hostState.startingCash || 1000000;
+                                                    const endCash = viewingPlayer.totalValue || 0;
+                                                    const history = viewingPlayer.history || [];
+                                                    const years = history.length || hostState.maxRounds || 5;
+                                                    
+                                                    const cagr = ((Math.pow(endCash / startCash, 1 / years) - 1) * 100);
+                                                    const totalReturn = ((endCash - startCash) / startCash) * 100;
+                                                    
+                                                    let infMult = 1;
+                                                    history.forEach(h => infMult *= (1 + (h.inflation || 0)));
+                                                    const totalInflation = (infMult - 1) * 100;
+                                                    const avgInflation = (Math.pow(infMult, 1 / years) - 1) * 100;
+                                                    
+                                                    const realReturn = (((1 + (totalReturn/100)) / infMult) - 1) * 100;
+
+                                                    return (
+                                                        <div className="mt-4 bg-slate-900/40 p-4 rounded-xl max-w-lg mx-auto">
+                                                            <div className="grid grid-cols-2 gap-4 text-sm mb-3">
+                                                                <div className="bg-slate-800/50 p-3 rounded-lg text-left">
+                                                                    <div className="text-xs text-slate-400 mb-1 uppercase">เฉลี่ยต่อปี (Annual)</div>
+                                                                    <div className="flex justify-between"><span>CAGR:</span> <span className="text-indigo-400 font-bold">{cagr.toFixed(2)}%</span></div>
+                                                                    <div className="flex justify-between"><span>เงินเฟ้อ:</span> <span className="text-rose-400 font-bold">{avgInflation.toFixed(2)}%</span></div>
+                                                                </div>
+                                                                <div className="bg-slate-800/50 p-3 rounded-lg text-left">
+                                                                    <div className="text-xs text-slate-400 mb-1 uppercase">สะสมรวม (Total)</div>
+                                                                    <div className="flex justify-between"><span>กำไร:</span> <span className="text-green-400 font-bold">{totalReturn.toFixed(2)}%</span></div>
+                                                                    <div className="flex justify-between"><span>เงินเฟ้อ:</span> <span className="text-orange-400 font-bold">{totalInflation.toFixed(2)}%</span></div>
+                                                                </div>
+                                                            </div>
+                                                            <div className="text-center border-t border-slate-700/50 pt-2">
+                                                                <div className="text-lg font-bold text-emerald-400">Real Return: {realReturn.toFixed(2)}%</div>
+                                                                <div className="text-[10px] text-slate-500">(ผลตอบแทนที่แท้จริงหลังหักเงินเฟ้อ)</div>
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })()}
+                                            </div>
+
+                                            <h3 className="font-bold text-indigo-400 mb-4 flex items-center gap-2"><Briefcase className="w-5 h-5"/> คำแนะนำการลงทุน</h3>
+                                            <div className="space-y-3">
+                                                {getInvestmentAdvice(viewingPlayer.history, null).map((advice, idx) => (
+                                                    <div key={idx} className={`p-3 rounded-lg text-sm ${advice.type === 'good' ? 'bg-green-900/20 text-green-300' : advice.type === 'warn' ? 'bg-yellow-900/20 text-yellow-300' : 'bg-slate-700/30 text-slate-300'}`}>
+                                                        {advice.text}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <WealthCompositionChart history={viewingPlayer.history || []} startingCash={hostState.startingCash} />
+                                        <NetWorthLineChart history={viewingPlayer.history || []} startingCash={hostState.startingCash} />
+
+                                        <div className="space-y-6 mb-12">
+                                            <h3 className="text-indigo-400 font-bold uppercase text-sm tracking-widest border-b border-slate-800 pb-2">บันทึกการลงทุนรายปี</h3>
+                                            {viewingPlayer.history && viewingPlayer.history.map((h, idx) => (
+                                                <div key={idx} className="bg-slate-800/30 rounded-2xl border border-slate-700 overflow-hidden shadow-lg">
+                                                    <div className="bg-slate-800 p-4 flex justify-between items-center border-b border-slate-700">
+                                                        <div>
+                                                            <div className="text-xs text-slate-500 uppercase font-bold">ปีที่ {h.round}</div>
+                                                            <div className="font-bold text-indigo-300">{h.newsTitle}</div>
+                                                        </div>
+                                                        <div className="text-right">
+                                                            <div className={`text-lg font-mono font-bold ${h.profit >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                                                                {h.profit >= 0 ? '+' : ''}{formatMoney(h.profit)}
+                                                            </div>
+                                                            <div className="text-[10px] text-slate-500">มูลค่าพอร์ต: {formatMoney(h.totalValue)}</div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="p-4 bg-slate-900/20">
+                                                        <ResultBreakdown portfolio={h.portfolio} marketResults={h.marketResults} />
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="text-center animate-fadeIn w-full max-w-4xl">
+                                        <Trophy className="w-32 h-32 text-yellow-400 mx-auto mb-6 drop-shadow-2xl" />
+                                        <h1 className="text-5xl font-black mb-8">จบการแข่งขัน!</h1>
+                                        <div className="bg-slate-800 rounded-2xl border border-slate-700 overflow-hidden">
+                                            <div className="grid grid-cols-4 bg-slate-900 p-4 font-bold text-slate-400 uppercase text-sm">
+                                                <div className="text-left">อันดับ</div>
+                                                <div className="text-left">ชื่อผู้เล่น</div>
+                                                <div className="text-right">มูลค่าพอร์ตสุทธิ</div>
+                                                <div className="text-right"></div>
+                                            </div>
+                                            {players.sort((a,b) => (b.totalValue||0) - (a.totalValue||0)).map((p, idx) => (
+                                                <div key={p.id} onClick={() => setViewingPlayer(p)} className={`grid grid-cols-4 items-center p-4 border-t border-slate-700 cursor-pointer hover:bg-slate-700/50 transition-colors ${idx < 3 ? 'bg-indigo-900/10' : ''}`}>
+                                                    <div className="text-left font-bold text-slate-500">#{idx+1}</div>
+                                                    <div className="text-left font-bold text-lg">{p.name}</div>
+                                                    <div className="text-right font-mono font-bold text-green-400">{formatMoney(p.totalValue || 0)}</div>
+                                                    <div className="text-right text-indigo-400 text-xs font-bold flex items-center justify-end gap-1">ดูรายละเอียด <span className="text-lg">&rarr;</span></div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                                </>
+                            )}
+                        </div>
+                    </div>
+                );
+            }
+
+            if (mode === 'client') {
+                if (!clientState || !user) return <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin" /></div>;
+                const playerData = clientState.players?.[user.uid];
+                if (!playerData) return <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center">Error loading player data. Try rejoining.</div>;
+                const currentScenario = clientState.scenarioIndex >= 0 ? SCENARIOS[clientState.scenarioIndex] : null;
+
+                return (
+                    <div className="min-h-screen bg-slate-950 text-white pb-20 font-sans">
+                        <div className="sticky top-0 z-20 bg-slate-900/90 backdrop-blur border-b border-slate-800 p-3 flex justify-between items-center shadow-md">
+                            <div className="font-bold truncate max-w-[150px]">{playerData.name}</div>
+                            <div className="font-mono text-green-400 font-bold">{formatMoney(playerData.totalValue || 0)}</div>
+                        </div>
+                        <div className="p-4">
+                            {clientState.phase === 'lobby' && (
+                                <div className="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-4">
+                                    <div className="bg-green-500/20 p-4 rounded-full animate-pulse"><Users className="w-8 h-8 text-green-400" /></div>
+                                    <h2 className="text-2xl font-bold">รอ Host เริ่มเกม...</h2>
+                                    <p className="text-slate-400">เตรียมตัวให้พร้อม อ่านข่าวให้ขาด!</p>
+                                </div>
+                            )}
+                            {clientState.phase === 'news' && currentScenario && (
+                                <div className="animate-slideIn">
+                                    <div className="bg-slate-800 rounded-xl p-4 border border-slate-700 mb-4">
+                                        <div className="text-xs text-indigo-400 font-bold uppercase mb-2">ข่าวปีที่ {clientState.round}</div>
+                                        <h2 className="text-2xl font-bold mb-3">{currentScenario.newsTitle}</h2>
+                                        <p className="text-slate-300 text-sm leading-relaxed">{currentScenario.newsContent}</p>
+                                    </div>
+                                    <button 
+                                        onClick={() => setShowHint(!showHint)} 
+                                        className="w-full mb-4 p-2 rounded-lg border border-yellow-700/30 text-yellow-200 text-xs font-bold flex items-center justify-center gap-2 bg-yellow-900/10 transition-all"
+                                    >
+                                        {showHint ? 'ซ่อนคำใบ้' : '💡 แสดงคำใบ้ (Hint)'}
+                                    </button>
+                                    {showHint && (
+                                        <div className="bg-yellow-900/20 p-3 rounded-lg border border-yellow-700/30 text-yellow-200 text-sm mb-4 animate-fadeIn">
+                                            💡 <strong>Hint:</strong> {currentScenario.hint}
+                                        </div>
+                                    )}
+                                    {clientState.currentTip && (
+                                        <div className="bg-indigo-900/40 p-3 rounded-lg border border-indigo-500/30 text-indigo-200 text-sm mb-4 text-center italic flex items-center justify-center gap-2">
+                                            <Lightbulb className="w-4 h-4 text-yellow-400" /> {clientState.currentTip}
+                                        </div>
+                                    )}
+                                    <div className="mt-8 text-center text-slate-500 animate-pulse">รอ Host เปิดให้ลงทุน...</div>
+                                </div>
+                            )}
+                            {clientState.phase === 'allocation' && (
+                                <div className="animate-fadeIn pb-24">
+                                    <div className="bg-slate-800 border-l-4 border-indigo-500 p-4 rounded-r-xl mb-4 shadow-md">
+                                        <div className="flex items-center gap-2 text-indigo-400 text-xs font-bold uppercase mb-1">
+                                            <Newspaper className="w-3 h-3" /> ข่าวปัจจุบัน: {currentScenario.newsTitle}
+                                        </div>
+                                        <p className="text-slate-300 text-sm leading-relaxed">{currentScenario.newsContent}</p>
+                                    </div>
+                                    
+                                    <div className="flex justify-end mb-4">
+                                        <button 
+                                            onClick={sellAll}
+                                            className="flex items-center gap-2 px-3 py-1.5 bg-rose-600/20 hover:bg-rose-600/40 text-rose-400 text-xs font-bold rounded-lg border border-rose-500/30 transition-all"
+                                        >
+                                            <RefreshCcw className="w-3 h-3" /> ขายสินทรัพย์ทั้งหมด (Sell All)
+                                        </button>
+                                    </div>
+
+                                    <div className="space-y-6">
+                                        {Object.entries(ASSET_CATEGORIES).map(([catKey, catData]) => (
+                                            <div key={catKey} className={`rounded-xl border ${catData.border} overflow-hidden`}>
+                                                <div className={`px-4 py-2 ${catData.bg} ${catData.color} font-bold text-sm uppercase tracking-wider flex items-center gap-2`}>
+                                                    {catData.label}
+                                                </div>
+                                                <div className="p-2 space-y-2 bg-slate-900/20">
+                                        {ASSETS.filter(a => a.category === catKey).map(asset => {
+                                            const amount = myPortfolio[asset.id] || 0;
+                                            const totalAlloc = Object.values(myPortfolio).reduce((a,b)=>a+b,0);
+                                            const remaining = (playerData.totalValue || 0) - totalAlloc;
+                                            const prevCost = playerData.lastRoundPortfolio?.[asset.id];
+                                            
+                                            // Calculate Min Value for Locked Assets
+                                            let minVal = 0;
+                                            if (asset.id === 'fixed_deposit' || asset.id === 'lottery' || asset.id === 'gov_bond_primary') {
+                                                const locks = playerData.lockedFunds || [];
+                                                const activeLocks = locks.filter(l => l.unlockRound > clientState.round && l.assetId === asset.id);
+                                                const lockedSum = activeLocks.reduce((sum, l) => sum + l.amount, 0);
+                                                const carriedVal = playerData.carriedPortfolio?.[asset.id] || 0;
+                                                minVal = Math.min(carriedVal, lockedSum);
+                                            }
+
+                                            const currentVal = amount;
+
+                                            return (
+                                                <div key={asset.id} className="bg-slate-800 p-3 rounded-xl border border-slate-700">
+                                                    <div className="flex items-center gap-3 mb-2">
+                                                        <div className="p-2 bg-slate-900 rounded-lg text-slate-300">{asset.icon}</div>
+                                                        <div className="flex-1">
+                                                            <div className="flex justify-between items-start">
+                                                                <div className="font-bold text-sm">
+                                                                    {asset.name}
+                                                                    {asset.dividendYield > 0 && <span className="ml-1 text-emerald-400 text-[9px]">Div: {asset.dividendYield.toFixed(2)}%</span>}
+                                                                </div>
+                                                                {prevCost > 0 && (
+                                                                    <div className={`text-[10px] font-bold ${currentVal >= prevCost ? 'text-green-400' : 'text-red-400'}`}>
+                                                                        {currentVal >= prevCost ? '+' : ''}{((currentVal - prevCost)/prevCost*100).toFixed(2)}%
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                            <div className="text-[10px] text-slate-400">{asset.description}</div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        {minVal > 0 ? (
+                                                            <button onClick={() => { if(confirm('ต้องการถอนเงินฝากก่อนกำหนดหรือไม่? (จะไม่ได้ดอกเบี้ยในรอบนี้)')) updateAlloc(asset.id, 0); }} className="px-2 py-2 text-xs rounded bg-rose-600 hover:bg-rose-500 text-white font-bold">
+                                                                ถอน/ปิด
+                                                            </button>
+                                                        ) : (
+                                                            <button onClick={() => updateAlloc(asset.id, 0)} className="px-2 py-2 bg-rose-600 hover:bg-rose-500 text-xs rounded text-white">Min</button>
+                                                        )}
+                                                        <button onClick={() => updateAlloc(asset.id, Math.max(minVal, amount - 50000))} className="p-2 bg-slate-700 rounded"><Minus className="w-4 h-4"/></button>
+                                                        <input 
+                                                            type="number" 
+                                                            step="0.01"
+                                                            className="flex-1 bg-slate-900 border border-slate-700 rounded text-center font-mono text-sm py-1 outline-none focus:border-indigo-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                                            value={amount.toFixed(2)} 
+                                                            onChange={(e) => {
+                                                                const val = parseFloat(e.target.value) || 0;
+                                                                updateAlloc(asset.id, Math.max(minVal, val));
+                                                            }}
+                                                            placeholder="0"
+                                                        />
+                                                        <button onClick={() => updateAlloc(asset.id, amount + 50000)} className="p-2 bg-slate-700 rounded"><Plus className="w-4 h-4"/></button>
+                                                        <button onClick={() => updateAlloc(asset.id, amount + remaining)} className="px-2 py-2 bg-indigo-600 text-xs rounded">Max</button>
+                                                    </div>
+                                                    {prevCost > 0 && (
+                                                        <div className="mt-2 pt-2 border-t border-slate-700/50 flex justify-between text-[10px]">
+                                                            <span className="text-slate-500">ต้นทุนเดิม: {formatMoney(prevCost)}</span>
+                                                            <span className="text-slate-300">มูลค่าปัจจุบัน: {formatMoney(currentVal)}</span>
+                                                            {minVal > 0 && <span className="text-orange-400 ml-2 flex items-center gap-1"><Shield className="w-3 h-3"/> ล็อก {formatMoney(minVal)}</span>}
+                                                        </div>
+                                                    )}
+                                                    {minVal > 0 && amount < minVal && (
+                                                        <div className="mt-1 text-[10px] text-rose-400 font-bold animate-pulse">
+                                                            ⚠️ ถอนก่อนกำหนด: จะถูกริบดอกเบี้ยสะสมทั้งหมด!
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="fixed bottom-0 left-0 right-0 bg-slate-900 border-t border-slate-800 p-4">
+                                        <div className="flex flex-col gap-1 mb-2">
+                                            <div className="flex justify-between text-[10px] text-slate-400">
+                                                <span>ค่าธรรมเนียมการซื้อขาย (0.1%):</span>
+                                                <span>{(() => {
+                                                    let vol = 0;
+                                                    ASSETS.forEach(a => vol += Math.abs((myPortfolio[a.id] || 0) - (playerData.carriedPortfolio?.[a.id] || 0)));
+                                                    return formatMoney(vol * TRADING_FEE_RATE);
+                                                })()}</span>
+                                            </div>
+                                            {buyInsurance && (
+                                                <div className="flex justify-between text-[10px] text-emerald-400">
+                                                    <span>ค่าเบี้ยประกันภัย:</span>
+                                                    <span>{formatMoney(getInsurancePremium(playerData.totalValue))}</span>
+                                                </div>
+                                            )}
+                                            <div className="flex justify-between text-xs font-bold">
+                                                <span>เงินเหลือ (เงินสด):</span>
+                                                <span className={(playerData.totalValue || 0) - Object.values(myPortfolio).reduce((a,b)=>a+b,0) < 0 ? 'text-red-400' : 'text-green-400'}>{formatMoney((playerData.totalValue || 0) - Object.values(myPortfolio).reduce((a,b)=>a+b,0))}</span>
+                                            </div>
+                                        </div>
+
+                                        <button onClick={clientSubmitPortfolio} disabled={playerData.status === 'submitted'} className={`w-full py-3 rounded-xl font-bold text-lg ${playerData.status === 'submitted' ? 'bg-green-600' : 'bg-indigo-600'}`}>{playerData.status === 'submitted' ? 'ส่งคำสั่งแล้ว (รอผล)' : 'ยืนยันพอร์ต'}</button>
+                                    </div>
+                                </div>
+                            )}
+                            {clientState.phase === 'resolving' && currentScenario && (
+                                <div className="animate-fadeIn">
+                                    <div className="bg-red-900/30 border border-red-500/50 p-4 rounded-xl mb-6 text-center">
+                                        <div className="text-red-400 text-xs font-bold uppercase mb-1">เหตุการณ์จริง</div>
+                                        <h2 className="text-2xl font-black mb-2">{currentScenario.eventTitle}</h2>
+                                        <p className="text-sm text-slate-300">{currentScenario.eventDescription}</p>
+                                    </div>
+
+                                    {playerData.lastPersonalEvent && (
+                                        <div className={`p-4 rounded-xl mb-6 border animate-popIn ${playerData.lastPersonalEvent.type === 'positive' ? 'bg-emerald-900/20 border-emerald-500/50' : 'bg-rose-900/20 border-rose-500/50'}`}>
+                                            <div className={`font-bold flex items-center gap-2 ${playerData.lastPersonalEvent.type === 'positive' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                                {playerData.lastPersonalEvent.title} 
+                                                {playerData.lastPersonalEvent.isProtected ? 
+                                                    <span className="ml-2 bg-emerald-500 text-white text-[10px] px-2 py-0.5 rounded-full flex items-center gap-1"><Shield className="w-3 h-3"/> คุ้มครองโดยประกัน</span> : 
+                                                    ` (${playerData.lastPersonalEvent.impact > 0 ? '+' : ''}${formatMoney(playerData.lastPersonalEvent.impact)})`}
+                                            </div>
+                                            <p className="text-xs text-slate-300 mt-1">{playerData.lastPersonalEvent.description}</p>
+                                        </div>
+                                    )}
+
+                                    <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 mb-6 text-left">
+                                        <div className="text-indigo-400 text-xs font-bold uppercase mb-2">บทวิเคราะห์ตลาด</div>
+                                        <div className="text-slate-300 text-sm leading-relaxed" dangerouslySetInnerHTML={{__html: currentScenario.analysis}}></div>
+                                    </div>
+
+                                    <h3 className="font-bold mb-3">ผลตอบแทนของคุณ</h3>
+                                    <ResultBreakdown portfolio={playerData.lastRoundPortfolio} marketResults={clientState.marketResults} />
+                                    <div className="bg-slate-800 rounded-xl p-4 border border-slate-700 mb-4">
+                                        <div className="text-center mb-4">
+                                            <div className="text-slate-400 text-xs">กำไร/ขาดทุน รอบนี้</div>
+                                            <div className={`text-3xl font-bold ${playerData.lastRoundProfit >= 0 ? 'text-green-400' : 'text-red-400'}`}>{playerData.lastRoundProfit >= 0 ? '+' : ''}{formatMoney(playerData.lastRoundProfit || 0)}</div>
+                                            {playerData.lastRoundDividends > 0 && (
+                                                <div className="text-[10px] text-indigo-400 mt-1">(รวมเงินปันผล {formatMoney(playerData.lastRoundDividends)})</div>
+                                            )}
+                                            {playerData.lastRoundLottery > 0 && (
+                                                <div className="text-[10px] text-pink-400 mt-1 font-bold">🎉 ถูกรางวัลสลากออมสิน! +{formatMoney(playerData.lastRoundLottery)}</div>
+                                            )}
+                                            {playerData.lastRoundSalary > 0 && (
+                                                <div className="text-[10px] text-emerald-400 mt-1">(แบ่งรายได้มาลงทุนเพิ่ม +{formatMoney(playerData.lastRoundSalary)})</div>
+                                            )}
+                                            {playerData.lastRoundTax > 0 && (
+                                                <div className="text-[10px] text-rose-400 mt-1">(หักภาษีเงินได้ 10%: {formatMoney(playerData.lastRoundTax)})</div>
+                                            )}
+                                            {playerData.lastRoundPenalty > 0 && (
+                                                <div className="text-[10px] text-rose-500 mt-1 font-bold">(หักดอกเบี้ยถอนก่อนกำหนด: {formatMoney(playerData.lastRoundPenalty)})</div>
+                                            )}
+                                            {playerData.insurancePaid > 0 && (
+                                                <div className="text-[10px] text-emerald-400 mt-1">(หักค่าเบี้ยประกัน {formatMoney(playerData.insurancePaid)})</div>
+                                            )}
+                                            {playerData.lastTradingFee > 0 && (
+                                                <div className="text-[10px] text-slate-500 mt-1 italic">(หักค่าธรรมเนียมการซื้อขาย {formatMoney(playerData.lastTradingFee)})</div>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <div className="text-center text-slate-500 text-sm mt-8">ดูอันดับบนหน้าจอหลัก...</div>
+                                </div>
+                            )}
+                            {clientState.phase === 'summary' && (
+                                <div className="animate-popIn w-full max-w-2xl mx-auto py-8 pb-24">
+                                    <div className="text-center mb-10">
+                                        <Trophy className="w-20 h-20 text-yellow-400 mx-auto mb-4 drop-shadow-lg" />
+                                        <h2 className="text-4xl font-black mb-2">จบการแข่งขัน!</h2>
+                                        <div className="text-5xl font-bold text-green-400 mb-2">{formatMoney(playerData.totalValue || 0)}</div>
+                                        
+                                        {(() => {
+                                            const startCash = clientState.startingCash || 1000000;
+                                            const endCash = playerData.totalValue || 0;
+                                            const history = playerData.history || [];
+                                            const years = history.length || clientState.maxRounds || 5;
+                                            
+                                            const cagr = ((Math.pow(endCash / startCash, 1 / years) - 1) * 100);
+                                            const totalReturn = ((endCash - startCash) / startCash) * 100;
+                                            
+                                            let infMult = 1;
+                                            history.forEach(h => infMult *= (1 + (h.inflation || 0)));
+                                            const totalInflation = (infMult - 1) * 100;
+                                            const avgInflation = (Math.pow(infMult, 1 / years) - 1) * 100;
+                                            
+                                            const realReturn = (((1 + (totalReturn/100)) / infMult) - 1) * 100;
+
+                                            return (
+                                                <div className="mt-4 bg-slate-900/40 p-4 rounded-xl max-w-lg mx-auto">
+                                                    <div className="grid grid-cols-2 gap-4 text-sm mb-3">
+                                                        <div className="bg-slate-800/50 p-3 rounded-lg text-left">
+                                                            <div className="text-xs text-slate-400 mb-1 uppercase">เฉลี่ยต่อปี (Annual)</div>
+                                                            <div className="flex justify-between"><span>CAGR:</span> <span className="text-indigo-400 font-bold">{cagr.toFixed(2)}%</span></div>
+                                                            <div className="flex justify-between"><span>เงินเฟ้อ:</span> <span className="text-rose-400 font-bold">{avgInflation.toFixed(2)}%</span></div>
+                                                        </div>
+                                                        <div className="bg-slate-800/50 p-3 rounded-lg text-left">
+                                                            <div className="text-xs text-slate-400 mb-1 uppercase">สะสมรวม (Total)</div>
+                                                            <div className="flex justify-between"><span>กำไร:</span> <span className="text-green-400 font-bold">{totalReturn.toFixed(2)}%</span></div>
+                                                            <div className="flex justify-between"><span>เงินเฟ้อ:</span> <span className="text-orange-400 font-bold">{totalInflation.toFixed(2)}%</span></div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-center border-t border-slate-700/50 pt-2">
+                                                        <div className="text-lg font-bold text-emerald-400">Real Return: {realReturn.toFixed(2)}%</div>
+                                                        <div className="text-[10px] text-slate-500">(ผลตอบแทนที่แท้จริงหลังหักเงินเฟ้อ)</div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
+                                    </div>
+
+                                    <div className="bg-slate-800/50 p-6 rounded-2xl border border-slate-700 mb-8">
+                                        <h3 className="font-bold text-indigo-400 mb-4 flex items-center gap-2"><Briefcase className="w-5 h-5"/> คำแนะนำการลงทุน (Investment Advice)</h3>
+                                        <div className="space-y-3">
+                                            {getInvestmentAdvice(playerData.history, null).map((advice, idx) => (
+                                                <div key={idx} className={`p-3 rounded-lg text-sm ${advice.type === 'good' ? 'bg-green-900/20 text-green-300' : advice.type === 'warn' ? 'bg-yellow-900/20 text-yellow-300' : 'bg-slate-700/30 text-slate-300'}`}>
+                                                    {advice.text}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <WealthCompositionChart history={playerData.history || []} startingCash={clientState.startingCash} />
+                                    <NetWorthLineChart history={playerData.history || []} startingCash={clientState.startingCash} />
+
+                                    <div className="space-y-6 mb-12">
+                                        <h3 className="text-indigo-400 font-bold uppercase text-sm tracking-widest border-b border-slate-800 pb-2">บันทึกการลงทุนรายปี</h3>
+                                        {playerData.history && playerData.history.map((h, idx) => (
+                                            <div key={idx} className="bg-slate-800/30 rounded-2xl border border-slate-700 overflow-hidden shadow-lg">
+                                                <div className="bg-slate-800 p-4 flex justify-between items-center border-b border-slate-700">
+                                                    <div>
+                                                        <div className="text-xs text-slate-500 uppercase font-bold">ปีที่ {h.round}</div>
+                                                        <div className="font-bold text-indigo-300">{h.newsTitle}</div>
+                                                    </div>
+                                                    <div className="text-right">
+                                                        <div className={`text-lg font-mono font-bold ${h.profit >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                                                            {h.profit >= 0 ? '+' : ''}{formatMoney(h.profit)}
+                                                        </div>
+                                                        <div className="text-[10px] text-slate-500">มูลค่าพอร์ต: {formatMoney(h.totalValue)}</div>
+                                                    </div>
+                                                </div>
+                                                <div className="p-4 bg-slate-900/20">
+                                                    <ResultBreakdown portfolio={h.portfolio} marketResults={h.marketResults} />
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    <div className="text-center">
+                                        <button onClick={() => window.location.reload()} className="bg-slate-700 hover:bg-slate-600 text-white px-8 py-3 rounded-xl font-bold">ออกจากห้อง / กลับเมนูหลัก</button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            }
+
+            if (mode === 'single') {
+                if (!singleState) return null;
+                const currentScenario = SCENARIOS[singleState.scenarioIndex];
+                
+                if (singleState.phase === 'goal_selection') {
+                    return (
+                        <div className="min-h-screen bg-slate-950 text-white p-6 flex flex-col items-center justify-center animate-fadeIn">
+                            <h2 className="text-3xl font-black mb-2">เลือกเป้าหมายทางการเงิน</h2>
+                            <p className="text-slate-400 mb-8">คุณต้องการมีความมั่งคั่งเท่าไหร่ในอีก 5 ปีข้างหน้า?</p>
+                            <div className="grid gap-4 w-full max-w-md">
+                                {FINANCIAL_GOALS.map(goal => (
+                                    <button 
+                                        key={goal.id}
+                                        onClick={() => startGameWithGoal(goal)}
+                                        className="bg-slate-800 hover:bg-indigo-900 border border-slate-700 hover:border-indigo-500 p-4 rounded-xl text-left transition-all group"
+                                    >
+                                        <div className="font-bold text-lg group-hover:text-indigo-400">{goal.name}</div>
+                                        <div className="flex justify-between text-sm text-slate-400 mt-1">
+                                            <span>{goal.description}</span>
+                                            <span className="font-mono text-green-400">{formatMoney(goal.target)}</span>
+                                        </div>
+                                    </button>
+                                ))}
+                            </div>
+                            <button onClick={() => setMode('menu')} className="mt-8 text-slate-500 hover:text-white">กลับเมนูหลัก</button>
+                        </div>
+                    );
+                }
+
+                return (
+                    <div className="min-h-screen bg-slate-950 text-white pb-20 font-sans">
+                        <div className="sticky top-0 z-20 bg-slate-900/90 backdrop-blur border-b border-slate-800 p-3 flex justify-between items-center shadow-md">
+                            <div className="font-bold flex items-center gap-2"><User className="w-5 h-5" /> Single Player</div>
+                            <div className="font-mono text-green-400 font-bold">{formatMoney(singleState.totalValue)}</div>
+                        </div>
+                        
+                        <div className="p-4 max-w-2xl mx-auto">
+                            {singleState.phase === 'news' && (
+                                <div className="animate-slideIn">
+                                    <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 mb-6 shadow-xl">
+                                        <div className="flex items-center gap-2 text-indigo-400 font-bold uppercase mb-4">
+                                            <Newspaper className="w-5 h-5" /> ข่าวปีที่ {singleState.round}/{singleState.maxRounds}
+                                        </div>
+                                        <h2 className="text-3xl font-black mb-4">{currentScenario.newsTitle}</h2>
+                                        <p className="text-slate-300 text-lg leading-relaxed">{currentScenario.newsContent}</p>
+                                    </div>
+                                    <button 
+                                        onClick={() => setShowHint(!showHint)} 
+                                        className="w-full mb-6 p-3 rounded-xl border border-yellow-700/30 text-yellow-200 text-sm font-bold flex items-center justify-center gap-2 bg-yellow-900/10 transition-all"
+                                    >
+                                        {showHint ? 'ซ่อนคำใบ้' : '💡 แสดงคำใบ้ (Hint)'}
+                                    </button>
+                                    {showHint && (
+                                        <div className="bg-yellow-900/20 p-4 rounded-xl border border-yellow-700/30 text-yellow-200 mb-6 animate-fadeIn">
+                                            💡 <strong>Hint:</strong> {currentScenario.hint}
+                                        </div>
+                                    )}
+                                    {singleState.currentTip && (
+                                        <div className="bg-indigo-900/40 p-4 rounded-xl border border-indigo-500/30 text-indigo-200 text-center italic mb-6 shadow-sm flex items-center justify-center gap-2">
+                                            <Lightbulb className="w-5 h-5 text-yellow-400" /> {singleState.currentTip}
+                                        </div>
+                                    )}
+                                    <button onClick={() => setSingleState(prev => ({ ...prev, phase: 'allocation' }))} className="w-full bg-blue-600 hover:bg-blue-500 text-white py-4 rounded-xl font-bold text-xl shadow-lg">
+                                        จัดพอร์ตลงทุน
+                                    </button>
+                                </div>
+                            )}
+
+                            {singleState.phase === 'allocation' && (
+                                <div className="animate-fadeIn pb-24">
+                                    <div className="bg-slate-800 border-l-4 border-indigo-500 p-5 rounded-r-xl mb-6 shadow-lg">
+                                        <div className="flex items-center gap-2 text-indigo-400 text-sm font-bold uppercase mb-2">
+                                            <Newspaper className="w-4 h-4" /> ข่าวปีที่ {singleState.round}: {currentScenario.newsTitle}
+                                        </div>
+                                        <p className="text-slate-300 text-base leading-relaxed">{currentScenario.newsContent}</p>
+                                    </div>
+
+                                    {(() => { const premium = getInsurancePremium(singleState.totalValue); return (
+                                    <div className={`mb-4 p-4 rounded-xl border transition-all ${buyInsurance ? 'bg-emerald-900/40 border-emerald-500' : 'bg-slate-800 border-slate-700'}`}>
+                                        <div className="flex justify-between items-center">
+                                            <div className="flex items-center gap-3">
+                                                <Shield className={`w-6 h-6 ${buyInsurance ? 'text-emerald-400' : 'text-slate-400'}`} />
+                                                <div>
+                                                    <div className="font-bold text-sm">ประกันภัยส่วนบุคคล</div>
+                                                    <div className="text-[10px] text-slate-400">คุ้มครองเหตุการณ์ร้าย 100% | เบี้ย {formatMoney(premium)} (3%)</div>
+                                                </div>
+                                            </div>
+                                            <button onClick={() => setBuyInsurance(!buyInsurance)} className={`px-4 py-1 rounded-full text-xs font-bold transition-all ${buyInsurance ? 'bg-emerald-500 text-white' : 'bg-slate-700 text-slate-300'}`}>
+                                                {buyInsurance ? 'ซื้อแล้ว' : 'เลือกซื้อ'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                    ); })()}
+                                    
+                                    <div className="flex justify-end mb-4">
+                                        <button 
+                                            onClick={sellAll}
+                                            className="flex items-center gap-2 px-3 py-1.5 bg-rose-600/20 hover:bg-rose-600/40 text-rose-400 text-xs font-bold rounded-lg border border-rose-500/30 transition-all"
+                                        >
+                                            <RefreshCcw className="w-3 h-3" /> ขายสินทรัพย์ทั้งหมด (Sell All)
+                                        </button>
+                                    </div>
+                                    
+                                    <div className="space-y-6">
+                                        {Object.entries(ASSET_CATEGORIES).map(([catKey, catData]) => (
+                                            <div key={catKey} className={`rounded-xl border ${catData.border} overflow-hidden`}>
+                                                <div className={`px-4 py-2 ${catData.bg} ${catData.color} font-bold text-sm uppercase tracking-wider flex items-center gap-2`}>
+                                                    {catData.label}
+                                                </div>
+                                                <div className="p-2 space-y-2 bg-slate-900/20">
+                                        {ASSETS.filter(a => a.category === catKey).map(asset => {
+                                            const amount = myPortfolio[asset.id] || 0;
+                                            const totalAlloc = Object.values(myPortfolio).reduce((a,b)=>a+b,0);
+                                            const remaining = singleState.totalValue - totalAlloc;
+                                            const prevCost = singleState.history?.find(h => h.round === singleState.round - 1)?.portfolio[asset.id];
+                                            
+                                            // Calculate Min Value for Locked Assets (Single Player)
+                                            let minVal = 0;
+                                            if (asset.id === 'fixed_deposit' || asset.id === 'lottery' || asset.id === 'gov_bond_primary') {
+                                                const locks = singleState.lockedFunds || [];
+                                                const activeLocks = locks.filter(l => l.unlockRound > singleState.round && l.assetId === asset.id);
+                                                const lockedSum = activeLocks.reduce((sum, l) => sum + l.amount, 0);
+                                                const carriedVal = singleState.carriedPortfolio?.[asset.id] || 0;
+                                                minVal = Math.min(carriedVal, lockedSum);
+                                            }
+
+                                            const currentVal = amount;
+
+                                            return (
+                                                <div key={asset.id} className="bg-slate-800 p-3 rounded-xl border border-slate-700">
+                                                    <div className="flex items-center gap-3 mb-2">
+                                                        <div className="p-2 bg-slate-900 rounded-lg text-slate-300">{asset.icon}</div>
+                                                        <div className="flex-1">
+                                                            <div className="flex justify-between items-start">
+                                                                <div className="font-bold text-sm">
+                                                                    {asset.name}
+                                                                    {asset.dividendYield > 0 && <span className="ml-1 text-emerald-400 text-[9px]">Div: {asset.dividendYield.toFixed(2)}%</span>}
+                                                                </div>
+                                                                {prevCost > 0 && (
+                                                                    <div className={`text-[10px] font-bold ${currentVal >= prevCost ? 'text-green-400' : 'text-red-400'}`}>
+                                                                        {currentVal >= prevCost ? '+' : ''}{((currentVal - prevCost)/prevCost*100).toFixed(2)}%
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                            <div className="text-[10px] text-slate-400">{asset.description}</div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        {minVal > 0 ? (
+                                                            <button onClick={() => { if(confirm('ต้องการถอนเงินฝากก่อนกำหนดหรือไม่? (จะไม่ได้ดอกเบี้ยในรอบนี้)')) updateAlloc(asset.id, 0); }} className="px-2 py-2 text-xs rounded bg-rose-600 hover:bg-rose-500 text-white font-bold">
+                                                                ถอน/ปิด
+                                                            </button>
+                                                        ) : (
+                                                            <button onClick={() => updateAlloc(asset.id, 0)} className="px-2 py-2 bg-rose-600 hover:bg-rose-500 text-xs rounded text-white">Min</button>
+                                                        )}
+                                                        <button onClick={() => updateAlloc(asset.id, Math.max(minVal, amount - 50000))} className="p-2 bg-slate-700 rounded hover:bg-slate-600"><Minus className="w-4 h-4"/></button>
+                                                        <input 
+                                                            type="number" 
+                                                            step="0.01"
+                                                            className="flex-1 bg-slate-900 border border-slate-700 rounded text-center font-mono text-sm py-1 outline-none focus:border-indigo-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                                            value={amount.toFixed(2)} 
+                                                            onChange={(e) => {
+                                                                const val = parseFloat(e.target.value) || 0;
+                                                                updateAlloc(asset.id, Math.max(minVal, val));
+                                                            }}
+                                                            placeholder="0"
+                                                        />
+                                                        <button onClick={() => updateAlloc(asset.id, amount + 50000)} className="p-2 bg-slate-700 rounded hover:bg-slate-600"><Plus className="w-4 h-4"/></button>
+                                                        <button onClick={() => updateAlloc(asset.id, amount + remaining)} className="px-2 py-2 bg-indigo-600 hover:bg-indigo-500 text-xs rounded">Max</button>
+                                                    </div>
+                                                    {prevCost > 0 && (
+                                                        <div className="mt-2 pt-2 border-t border-slate-700/50 flex justify-between text-[10px]">
+                                                            <span className="text-slate-500">ต้นทุนเดิม: {formatMoney(prevCost)}</span>
+                                                            <span className="text-slate-300">มูลค่าปัจจุบัน: {formatMoney(currentVal)}</span>
+                                                            {minVal > 0 && <span className="text-orange-400 ml-2 flex items-center gap-1"><Shield className="w-3 h-3"/> ล็อก {formatMoney(minVal)}</span>}
+                                                        </div>
+                                                    )}
+                                                    {minVal > 0 && amount < minVal && (
+                                                        <div className="mt-1 text-[10px] text-rose-400 font-bold animate-pulse">
+                                                            ⚠️ ถอนก่อนกำหนด: จะถูกริบดอกเบี้ยสะสมทั้งหมด!
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    <div className="fixed bottom-0 left-0 right-0 bg-slate-900 border-t border-slate-800 p-4 z-30">
+                                        <div className="max-w-2xl mx-auto">
+                                            <div className="flex flex-col gap-1 mb-3">
+                                                <div className="flex justify-between text-[10px] text-slate-400">
+                                                    <span>ค่าธรรมเนียมการซื้อขายที่คาดการณ์ (0.1%):</span>
+                                                    <span>{(() => {
+                                                        let vol = 0;
+                                                        const prevRound = singleState.history.length > 0 ? singleState.history[singleState.history.length - 1] : null;
+                                                        ASSETS.forEach(a => {
+                                                            const carried = prevRound ? (prevRound.portfolio[a.id] || 0) * (1 + (prevRound.marketResults[a.id] || 0) / 100) : 0;
+                                                            vol += Math.abs((myPortfolio[a.id] || 0) - carried);
+                                                        });
+                                                        return formatMoney(vol * TRADING_FEE_RATE);
+                                                    })()}</span>
+                                                </div>
+                                                {buyInsurance && (
+                                                    <div className="flex justify-between text-[10px] text-emerald-400">
+                                                        <span>ค่าเบี้ยประกันภัย:</span>
+                                                        <span>{formatMoney(getInsurancePremium(singleState.totalValue))}</span>
+                                                    </div>
+                                                )}
+                                                <div className="flex justify-between text-sm font-bold">
+                                                    <span>เงินสดคงเหลือ:</span>
+                                                    <span className={singleState.totalValue - Object.values(myPortfolio).reduce((a,b)=>a+b,0) < 0 ? 'text-red-400' : 'text-green-400'}>
+                                                        {formatMoney(singleState.totalValue - Object.values(myPortfolio).reduce((a,b)=>a+b,0))}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <button onClick={singleSubmitAllocation} className="w-full bg-green-600 hover:bg-green-500 text-white py-3 rounded-xl font-bold text-lg shadow-lg">
+                                                ยืนยันการลงทุน
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {singleState.phase === 'resolving' && (
+                                <div className="animate-fadeIn">
+                                    <div className="bg-red-900/30 border border-red-500/50 p-6 rounded-xl mb-6 text-center shadow-lg">
+                                        <div className="text-red-400 text-sm font-bold uppercase mb-2">BREAKING NEWS</div>
+                                        <h2 className="text-3xl font-black mb-3">{currentScenario.eventTitle}</h2>
+                                        <p className="text-slate-300">{currentScenario.eventDescription}</p>
+                                    </div>
+
+                                    {singleState.lastPersonalEvent && (
+                                        <div className={`p-4 rounded-xl mb-6 border animate-popIn ${singleState.lastPersonalEvent.type === 'positive' ? 'bg-emerald-900/20 border-emerald-500/50' : 'bg-rose-900/20 border-rose-500/50'}`}>
+                                            <div className={`font-bold flex items-center gap-2 ${singleState.lastPersonalEvent.type === 'positive' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                                {singleState.lastPersonalEvent.title} 
+                                                {singleState.lastPersonalEvent.isProtected ? 
+                                                    <span className="ml-2 bg-emerald-500 text-white text-[10px] px-2 py-0.5 rounded-full flex items-center gap-1"><Shield className="w-3 h-3"/> คุ้มครองโดยประกัน</span> : 
+                                                    ` (${singleState.lastPersonalEvent.impact > 0 ? '+' : ''}${formatMoney(singleState.lastPersonalEvent.impact)})`}
+                                            </div>
+                                            <p className="text-xs text-slate-300 mt-1">{singleState.lastPersonalEvent.description}</p>
+                                        </div>
+                                    )}
+
+                                    <div className="bg-slate-800 p-6 rounded-xl border border-slate-700 mb-8 text-left">
+                                        <div className="text-indigo-400 font-bold uppercase mb-2 flex items-center gap-2"><Briefcase className="w-5 h-5"/> บทวิเคราะห์ตลาด (Market Analysis)</div>
+                                        <div className="text-slate-300 leading-relaxed" dangerouslySetInnerHTML={{__html: currentScenario.analysis}}></div>
+                                    </div>
+
+                                    <ResultBreakdown portfolio={myPortfolio} marketResults={singleState.marketResults} />
+                                    <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 mb-8 text-center">
+                                        <div className="text-slate-400 text-sm mb-2">ผลประกอบการรอบนี้</div>
+                                        <div className={`text-4xl font-bold mb-2 ${singleState.lastRoundProfit >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                                            {singleState.lastRoundProfit >= 0 ? '+' : ''}{formatMoney(singleState.lastRoundProfit)}
+                                        </div>
+                                        {singleState.lastRoundDividends > 0 && (
+                                            <div className="text-xs text-indigo-400 mb-1 italic">(รวมเงินปันผล {formatMoney(singleState.lastRoundDividends)})</div>
+                                        )}
+                                        {singleState.lastRoundLottery > 0 && (
+                                            <div className="text-xs text-pink-400 mb-1 font-bold">🎉 ถูกรางวัลสลากออมสิน! +{formatMoney(singleState.lastRoundLottery)}</div>
+                                        )}
+                                        {singleState.lastRoundSalary > 0 && (
+                                            <div className="text-xs text-emerald-400 mb-1 italic">(แบ่งรายได้มาลงทุนเพิ่ม +{formatMoney(singleState.lastRoundSalary)})</div>
+                                        )}
+                                        {singleState.lastRoundTax > 0 && (
+                                            <div className="text-xs text-rose-400 mb-1 italic">(หักภาษีเงินได้ 10%: {formatMoney(singleState.lastRoundTax)})</div>
+                                        )}
+                                        {singleState.lastRoundPenalty > 0 && (
+                                            <div className="text-xs text-rose-500 mb-1 font-bold">(หักดอกเบี้ยถอนก่อนกำหนด: {formatMoney(singleState.lastRoundPenalty)})</div>
+                                        )}
+                                        {singleState.lastInsurancePaid > 0 && (
+                                            <div className="text-xs text-emerald-400 mb-1 italic">(หักค่าเบี้ยประกัน {formatMoney(singleState.lastInsurancePaid)})</div>
+                                        )}
+                                        {singleState.lastTradingFee > 0 && (
+                                            <div className="text-xs text-slate-500 mb-2 italic">(หักค่าธรรมเนียมการซื้อขาย {formatMoney(singleState.lastTradingFee)})</div>
+                                        )}
+                                        <div className="text-slate-500 text-sm">มูลค่าพอร์ตสุทธิ: {formatMoney(singleState.totalValue)}</div>
+                                    </div>
+
+                                    <button onClick={singleNextRound} className="w-full bg-indigo-600 hover:bg-indigo-500 text-white py-4 rounded-xl font-bold text-xl shadow-lg">
+                                        {singleState.round < singleState.maxRounds ? 'ไปปีถัดไป' : 'ดูผลสรุป'}
+                                    </button>
+                                </div>
+                            )}
+
+                            {singleState.phase === 'summary' && (
+                                <div className="animate-popIn w-full max-w-2xl mx-auto py-8">
+                                    <div className="text-center mb-10">
+                                        <Trophy className="w-20 h-20 text-yellow-400 mx-auto mb-4 drop-shadow-lg" />
+                                        <h2 className="text-4xl font-black mb-2">
+                                            {singleState.totalValue >= singleState.targetGoal.target ? 'ภารกิจสำเร็จ! 🎉' : 'จบเกม'}
+                                        </h2>
+                                        <div className="text-5xl font-bold text-green-400 mb-2">{formatMoney(singleState.totalValue)}</div>
+                                        <p className="text-slate-400 mb-2">เป้าหมาย: {singleState.targetGoal.name} ({formatMoney(singleState.targetGoal.target)})</p>
+                                        
+                                        {(() => {
+                                            const startCash = 1000000;
+                                            const endCash = singleState.totalValue || 0;
+                                            const history = singleState.history || [];
+                                            const years = history.length || singleState.maxRounds || 5;
+                                            
+                                            const cagr = ((Math.pow(endCash / startCash, 1 / years) - 1) * 100);
+                                            const totalReturn = ((endCash - startCash) / startCash) * 100;
+                                            
+                                            let infMult = 1;
+                                            history.forEach(h => infMult *= (1 + (h.inflation || 0)));
+                                            const totalInflation = (infMult - 1) * 100;
+                                            const avgInflation = (Math.pow(infMult, 1 / years) - 1) * 100;
+                                            
+                                            const realReturn = (((1 + (totalReturn/100)) / infMult) - 1) * 100;
+
+                                            return (
+                                                <div className="mt-4 bg-slate-900/40 p-4 rounded-xl max-w-lg mx-auto">
+                                                    <div className="grid grid-cols-2 gap-4 text-sm mb-3">
+                                                        <div className="bg-slate-800/50 p-3 rounded-lg text-left">
+                                                            <div className="text-xs text-slate-400 mb-1 uppercase">เฉลี่ยต่อปี (Annual)</div>
+                                                            <div className="flex justify-between"><span>CAGR:</span> <span className="text-indigo-400 font-bold">{cagr.toFixed(2)}%</span></div>
+                                                            <div className="flex justify-between"><span>เงินเฟ้อ:</span> <span className="text-rose-400 font-bold">{avgInflation.toFixed(2)}%</span></div>
+                                                        </div>
+                                                        <div className="bg-slate-800/50 p-3 rounded-lg text-left">
+                                                            <div className="text-xs text-slate-400 mb-1 uppercase">สะสมรวม (Total)</div>
+                                                            <div className="flex justify-between"><span>กำไร:</span> <span className="text-green-400 font-bold">{totalReturn.toFixed(2)}%</span></div>
+                                                            <div className="flex justify-between"><span>เงินเฟ้อ:</span> <span className="text-orange-400 font-bold">{totalInflation.toFixed(2)}%</span></div>
+                                                        </div>
+                                                    </div>
+                                                    <div className="text-center border-t border-slate-700/50 pt-2">
+                                                        <div className="text-lg font-bold text-emerald-400">Real Return: {realReturn.toFixed(2)}%</div>
+                                                        <div className="text-[10px] text-slate-500">(ผลตอบแทนที่แท้จริงหลังหักเงินเฟ้อ)</div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
+                                    </div>
+
+                                    <div className="bg-slate-800/50 p-6 rounded-2xl border border-slate-700 mb-8">
+                                        <h3 className="font-bold text-indigo-400 mb-4 flex items-center gap-2"><Briefcase className="w-5 h-5"/> คำแนะนำการลงทุน (Investment Advice)</h3>
+                                        <div className="space-y-3">
+                                            {getInvestmentAdvice(singleState.history, singleState.targetGoal).map((advice, idx) => (
+                                                <div key={idx} className={`p-3 rounded-lg text-sm ${advice.type === 'good' ? 'bg-green-900/20 text-green-300' : advice.type === 'warn' ? 'bg-yellow-900/20 text-yellow-300' : 'bg-slate-700/30 text-slate-300'}`}>
+                                                    {advice.text}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <WealthCompositionChart history={singleState.history} />
+                                    <NetWorthLineChart history={singleState.history} />
+
+                                    <div className="space-y-6 mb-12">
+                                        <h3 className="text-indigo-400 font-bold uppercase text-sm tracking-widest border-b border-slate-800 pb-2">บันทึกการลงทุนรายปี</h3>
+                                        {singleState.history && singleState.history.map((h, idx) => (
+                                            <div key={idx} className="bg-slate-800/30 rounded-2xl border border-slate-700 overflow-hidden shadow-lg">
+                                                <div className="bg-slate-800 p-4 flex justify-between items-center border-b border-slate-700">
+                                                    <div>
+                                                        <div className="text-xs text-slate-500 uppercase font-bold">ปีที่ {h.round}</div>
+                                                        <div className="font-bold text-indigo-300">{h.newsTitle}</div>
+                                                    </div>
+                                                    <div className="text-right">
+                                                        <div className={`text-lg font-mono font-bold ${h.profit >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                                                            {h.profit >= 0 ? '+' : ''}{formatMoney(h.profit)}
+                                                        </div>
+                                                        {h.dividends > 0 && (
+                                                            <div className="text-[10px] text-indigo-400 italic">ปันผล: {formatMoney(h.dividends)}</div>
+                                                        )}
+                                                        {h.lotteryPrize > 0 && (
+                                                            <div className="text-[10px] text-pink-400 italic font-bold">ถูกรางวัล: +{formatMoney(h.lotteryPrize)}</div>
+                                                        )}
+                                                        {h.salary > 0 && (
+                                                            <div className="text-[10px] text-emerald-400 italic">แบ่งรายได้ลงทุน: +{formatMoney(h.salary)}</div>
+                                                        )}
+                                                        {h.tax > 0 && (
+                                                            <div className="text-[10px] text-rose-400 italic">ภาษี: {formatMoney(h.tax)}</div>
+                                                        )}
+                                                        {h.personalEvent && (
+                                                            <div className={`text-[10px] italic ${h.personalEvent.type === 'positive' ? 'text-emerald-400' : 'text-rose-400'}`}>{h.personalEvent.title}</div>
+                                                        )}
+                                                        {h.tradingFee > 0 && (
+                                                            <div className="text-[10px] text-slate-500 italic">ค่าธรรมเนียม: {formatMoney(h.tradingFee)}</div>
+                                                        )}
+                                                        <div className="text-[10px] text-slate-500">มูลค่าพอร์ต: {formatMoney(h.totalValue)}</div>
+                                                    </div>
+                                                </div>
+                                                <div className="p-4 bg-slate-900/20">
+                                                    <ResultBreakdown portfolio={h.portfolio} marketResults={h.marketResults} />
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    <div className="flex gap-4 justify-center">
+                                        <button onClick={() => setMode('menu')} className="bg-slate-700 hover:bg-slate-600 text-white px-6 py-3 rounded-xl font-bold">กลับเมนูหลัก</button>
+                                        <button onClick={startSinglePlayer} className="bg-green-600 hover:bg-green-500 text-white px-6 py-3 rounded-xl font-bold">เล่นอีกครั้ง</button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            }
+
+            return null;
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
